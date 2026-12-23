@@ -100,7 +100,10 @@ def test_translation_of_pick_and_place():
     # the gripper is implicit in myGym predicates
     assert "GripperAt(apple1): True" in predicates["subgoal1"]
     assert "GripperOpen(): False" in predicates["subgoal2"]
-    assert "ObjectAt(apple1,tuna_can1): True" in predicates["subgoal3"]
+    # "the object is at the target" is checked with Near: two bodies cannot share a position
+    assert "Near(apple1,tuna_can1): True" in predicates["subgoal3"]
+    assert "Near(apple1,tuna_can1): True" in predicates["goal"]
+    assert not any(p.startswith("ObjectAt") for group in predicates.values() for p in group)
     assert "IsHolding(apple1): False" in predicates["goal"]
     # the target only enters the plan with the Move, yet it has to be reachable and on the
     # table from the start, exactly like the manipulated object
@@ -108,12 +111,22 @@ def test_translation_of_pick_and_place():
                      "IsReachable(tuna_can1): True", "OnTop(tuna_can1,table): True",
                      "GripperAt(apple1): False", "GripperOpen(): True"):
         assert expected in predicates["init"], f"{expected} missing from init: {predicates['init']}"
-    assert not any(p.startswith("ObjectAt") for p in predicates["init"]), "an effect leaked into init"
+    assert not any(p.startswith(("ObjectAt", "Near")) for p in predicates["init"]), "an effect leaked into init"
 
     with open(CONFIG_PATH) as f:
         base = json.load(f)
     for key in ("allowed_actions", "n_repeats", "dedupe", "feasibility_trials"):
         assert key in base and key not in config, f"pipeline key '{key}' must not reach train.py"
+
+
+def test_object_at_stays_a_placement_instruction_in_init():
+    """Only subgoal and goal checks use Near; in init, ObjectAt tells where to put the object."""
+    task = make_task("AGM")
+    task["initial_state"] += [f"IsReachable({GRIPPER}, {CAN}) -> True", f"ObjectAt({APPLE}, {CAN}) -> True"]
+    predicates = build_config_from_task(task)["predicates"][0]
+    assert "ObjectAt(apple1,tuna_can1): True" in predicates["init"]
+    assert not any(p.startswith("Near") for p in predicates["init"])
+    assert "Near(apple1,tuna_can1): True" in predicates["goal"]
 
 
 def test_task_without_target_gets_placeholder_goal():

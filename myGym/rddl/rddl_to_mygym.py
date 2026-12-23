@@ -41,6 +41,16 @@ _GENERATION_ONLY_KEYS = {
 # but only records them from the step that needs them on, see _initial_state_with_static_facts.
 STATIC_PREDICATES = frozenset({"IsReachable"})
 
+# rddl predicates that myGym checks with a different predicate of its own in subgoals and goals.
+# ObjectAt(object, target): the target of a Move is another object and two bodies cannot share
+# a position, so "the object is at the target" is checked with Near (their bounding boxes
+# almost touch), as in the hand-written configs. myGym's own ObjectAt needs the two centres
+# within 2 cm, and a dropped object rarely stays that close: with it the oraculum failed
+# pick-and-place in about four episodes of ten, against fewer than one of ten with Near.
+# Init predicates keep their names: there ObjectAt is a placement instruction ("put the
+# object where the target is").
+SUBGOAL_PREDICATE_NAMES = {"ObjectAt": "Near"}
+
 # Action argument names the translation understands, and the role each one plays in myGym.
 _SLOT_GRIPPER, _SLOT_OBJECT, _SLOT_TARGET = "gripper", "object", "location"
 
@@ -59,8 +69,11 @@ def parse_predicate(pred_str: str) -> tuple:
     return name, args, value == "True"
 
 
-def _convert_predicate(pred_str: str, name_map: dict, gripper: str = None) -> str:
+def _convert_predicate(pred_str: str, name_map: dict, gripper: str = None, rename: dict = None) -> str:
     """Convert a single 'Name(args) -> True/False' rddl predicate string to myGym format.
+
+    rename maps rddl predicate names to the myGym predicate that checks them, where the two
+    differ (see SUBGOAL_PREDICATE_NAMES).
 
     myGym predicates leave the robot's own gripper implicit, so the task's gripper is dropped
     when it is the first argument: GripperAt(gripper, apple) becomes GripperAt(apple1).
@@ -81,15 +94,16 @@ def _convert_predicate(pred_str: str, name_map: dict, gripper: str = None) -> st
         else:
             raise TaskTranslationError(f"{pred_str}: '{arg}' is not one of the task's objects")
     suffix = ": True" if value else ": False"
+    name = (rename or {}).get(name, name)
     return f"{name}({','.join(mapped_args)}){suffix}"
 
 
 def _convert_predicate_list(predicates: list, name_map: dict, gripper: str = None,
-                            exclude: set = frozenset()) -> list:
+                            exclude: set = frozenset(), rename: dict = None) -> list:
     """Convert a list of rddl predicate strings to myGym format, dropping excluded names."""
     converted = []
     for pred in predicates:
-        result = _convert_predicate(pred, name_map, gripper)
+        result = _convert_predicate(pred, name_map, gripper, rename)
         predicate_name = result.split("(", 1)[0]
         if predicate_name in exclude:
             continue
@@ -255,7 +269,8 @@ def _build_subgoal_predicates(sequence: list, name_map: dict, gripper: str = Non
     predicates = {}
     for i, step in enumerate(sequence, start=1):
         key = "goal" if i == len(sequence) else f"subgoal{i}"
-        predicates[key] = _convert_predicate_list(step["predicates"], name_map, gripper, exclude=set())
+        predicates[key] = _convert_predicate_list(step["predicates"], name_map, gripper, exclude=set(),
+                                                  rename=SUBGOAL_PREDICATE_NAMES)
     return predicates
 
 
