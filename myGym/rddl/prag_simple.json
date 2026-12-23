@@ -1,0 +1,15 @@
+{
+    "robot": "g1",
+    "objects": ["apple", "tuna_can", "banana"],
+    "predicates": ["GripperAt", "IsHolding", "Near"],
+    "protoactions": ["approach", "grasp", "move", "rotate", "drop", "withdraw"],
+
+    "sequence_length": 5,
+    "scenarios": 10,
+
+    "oraculum_episodes": 10,
+    "oraculum_min_success_rate": 0.6,
+
+    "train_steps": 10000,
+    "eval_episodes": 10
+}

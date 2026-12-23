@@ -393,8 +393,12 @@ def process_natural_language_command(cmd, env,
         msg = f"Unknown natural language command: {cmd}"
         raise Exception(msg)
 
-def automatic_argument_assignment(arg_dict):
-    
+def automatic_argument_assignment(arg_dict, keep_logdir=False):
+    """Derive num_networks, reward, algo_steps and the log directory from the task type.
+
+    keep_logdir: leave arg_dict["logdir"] as it is instead of pointing it to
+    ./trained_models/<robot>/<task_type>; set when the directory was chosen explicitly (-l).
+    """
     task_type_str = arg_dict.get("task_type")
     if task_type_str and isinstance(task_type_str, str):
         arg_dict["num_networks"] = len(task_type_str)
@@ -404,7 +408,8 @@ def automatic_argument_assignment(arg_dict):
             isinstance(arg_dict.get("max_force"), (list, tuple)) and len(arg_dict["max_force"]) >= 2
         )
         suffix = "_adaptive" if adaptive else ""
-        arg_dict["logdir"] = "./trained_models/"  + arg_dict["robot"] + "/" + arg_dict["task_type"] + suffix
+        if not (keep_logdir and arg_dict.get("logdir")):
+            arg_dict["logdir"] = "./trained_models/"  + arg_dict["robot"] + "/" + arg_dict["task_type"] + suffix
         arg_dict["algo_steps"] = arg_dict["max_episode_steps"]
         print("Number of networks from task type is:", arg_dict["num_networks"])
         print("Reward type set to:", arg_dict["reward"])
@@ -436,8 +441,8 @@ def main():
         print(f"Invalid simulation engine. Valid arguments: --engine {AVAILABLE_SIMULATION_ENGINES}.")
         return
 
-    #Automatic argument assigment from task type
-    arg_dict = automatic_argument_assignment(arg_dict)
+    #Automatic argument assigment from task type; a log directory given with -l is kept
+    arg_dict = automatic_argument_assignment(arg_dict, keep_logdir="logdir" in commands)
     
     if not os.path.isabs(arg_dict["logdir"]):
         arg_dict["logdir"] = os.path.join("./", arg_dict["logdir"])

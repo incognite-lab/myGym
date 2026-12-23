@@ -59,31 +59,47 @@ def _generator_env() -> dict:
     return env
 
 
+def run_generator(settings: dict, output: str, seed: int = None) -> subprocess.CompletedProcess:
+    """Run the bundled generator once, writing the tasks it samples to output.
+
+    settings holds the generator keys of a pipeline config (sequence_lengths, n_repeats,
+    method, allowed_actions, allowed_entities, action_weights, object_weights, weight_mode,
+    sample_single_object_per_class, add_robots, retry_ad_infinitum); a missing key takes the
+    default used here. seed makes the sampling repeatable: the same seed gives the same tasks
+    in every run. The output (stdout, stderr) is captured in the returned object.
+    """
+    def flags(flag, values): return sum([[flag, str(v)] for v in values], [])
+    def bool_flag(true_flag, false_flag, value): return [true_flag] if value else [false_flag]
+
+    actions = settings.get("allowed_actions", [])
+    # a plan starts by approaching an object; nothing else is possible from the initial state
+    first_action = [a for a in actions if a.lower() == "approach"] or ([] if actions else ["Approach"])
+    cmd = (
+        [sys.executable, GENERATOR_SCRIPT]
+        + flags("-l", settings.get("sequence_lengths", [4]))
+        + ["-n", str(settings.get("n_repeats", 1))]
+        + ["-m", settings.get("method", "one-shot")]
+        + flags("-a", actions)
+        + flags("-e", settings.get("allowed_entities", []))
+        + flags("-W", settings.get("action_weights") or [])
+        + flags("-O", [f"{n}={w}" for n, w in (settings.get("object_weights") or {}).items()])
+        + flags("-w", settings.get("weight_mode") or [])
+        + bool_flag("--single-object", "--multi-object", settings.get("sample_single_object_per_class", False))
+        + bool_flag("--robots", "--no-robots", settings.get("add_robots", True))
+        + bool_flag("--retry", "--no-retry", settings.get("retry_ad_infinitum", True))
+        + flags("-i", first_action)
+        + ([] if seed is None else ["-s", str(seed)])
+        + ["-D", "detailed", "--output", output]
+    )
+    return subprocess.run(cmd, cwd=os.path.dirname(GENERATOR_SCRIPT), env=_generator_env(),
+                          capture_output=True, text=True)
+
+
 def generate_tasks(config_path: str = CONFIG_PATH, output: str = TASKS_PATH) -> int:
     """Run the RDDL generator using params from config_body, writing results to output."""
     with open(config_path) as f:
         cfg = json.load(f)
-
-    def flags(flag, values): return sum([[flag, str(v)] for v in values], [])
-    def bool_flag(true_flag, false_flag, value): return [true_flag] if value else [false_flag]
-
-    cmd = (
-        [sys.executable, GENERATOR_SCRIPT]
-        + flags("-l", cfg.get("sequence_lengths", [4]))
-        + ["-n", str(cfg.get("n_repeats", 1))]
-        + ["-m", cfg.get("method", "one-shot")]
-        + flags("-a", cfg.get("allowed_actions", []))
-        + flags("-e", cfg.get("allowed_entities", []))
-        + flags("-W", cfg.get("action_weights") or [])
-        + flags("-O", [f"{n}={w}" for n, w in cfg.get("object_weights", {}).items()])
-        + flags("-w", cfg.get("weight_mode", []))
-        + bool_flag("--single-object", "--multi-object", cfg.get("sample_single_object_per_class", False))
-        + bool_flag("--robots", "--no-robots", cfg.get("add_robots", True))
-        + bool_flag("--retry", "--no-retry", cfg.get("retry_ad_infinitum", True))
-        + ["-i", "Approach", "-D", "detailed", "--output", output]
-    )
-    result = subprocess.run(cmd, cwd=os.path.dirname(GENERATOR_SCRIPT), env=_generator_env(),
-                            capture_output=True, text=True)
+    result = run_generator(cfg, output)
     if result.returncode != 0:
         tail = "\n".join((result.stdout + result.stderr).splitlines()[-50:])
         print(f"Generator failed:\n{tail}")
@@ -178,7 +194,7 @@ def write_config(config: dict, output_path: str) -> str:
     return output_path
 
 
-def _parse_latest_oraculum_results(results_dir: str):
+def parse_oraculum_results(results_dir: str):
     """Read the most recent oraculum results*.csv, returning (success_count, failed_subtask_sequences, error)."""
     result_files = glob.glob(os.path.join(results_dir, "results*.csv"))
     if not result_files:
@@ -221,7 +237,7 @@ def run_train(config_path: str, args: list = None) -> int:
     return result.returncode
 
 
-def _first_unsolved_stage(subtasks: str) -> str:
+def first_unsolved_stage(subtasks: str) -> str:
     """'A: True, G: True, M: False, D: False' -> 'M': the stage an episode got stuck in."""
     for part in (subtasks or "").split(","):
         stage, _, status = part.partition(":")
@@ -271,14 +287,14 @@ def check_feasibility(config_path: str, args: list = None, trials: int = DEFAULT
     except subprocess.TimeoutExpired:
         return False, None, f"Feasibility check timed out after {timeout:.0f} seconds"
 
-    success_count, failed_subtasks, parse_error = _parse_latest_oraculum_results(ORACULUM_RESULTS_DIR)
+    success_count, failed_subtasks, parse_error = parse_oraculum_results(ORACULUM_RESULTS_DIR)
     if parse_error:
         stderr_tail = "\n".join((result.stderr or "").strip().splitlines()[-8:])
         return False, None, stderr_tail or parse_error
 
     min_success = math.ceil(trials * min_success_rate - 1e-9)
     if success_count < min_success:
-        stuck = collections.Counter(_first_unsolved_stage(subtasks) for _run, subtasks in failed_subtasks)
+        stuck = collections.Counter(first_unsolved_stage(subtasks) for _run, subtasks in failed_subtasks)
         stuck_at = ", ".join(f"{stage} x{count}" for stage, count in stuck.most_common())
         return False, success_count, (f"only {success_count}/{trials} oraculum episodes succeeded "
                                       f"(at least {min_success} required); stuck at: {stuck_at}")

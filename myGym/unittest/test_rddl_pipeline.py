@@ -10,13 +10,14 @@ Usage:
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import traceback
 
 import yaml
 
-from myGym.rddl import rddl_train
+from myGym.rddl import rddl_to_mygym, rddl_train
 from myGym.rddl.rddl_filters import filter_tasks, find_degeneracy, task_signature
 from myGym.rddl.rddl_to_mygym import CONFIG_PATH, TaskTranslationError, build_config_from_task
 
@@ -76,12 +77,14 @@ class Stub:
         self.__dict__.update(attributes)
 
 
-def expect_rejected(task: dict, *words: str) -> None:
+def expect_rejected(task: dict, *words: str, reason: str = None) -> None:
+    """The task must be rejected, with every word in the message and, if given, that general reason."""
     try:
         build_config_from_task(task)
     except TaskTranslationError as error:
         missing = [w for w in words if w not in str(error)]
         assert not missing, f"error message lacks {missing}: {error}"
+        assert reason is None or error.reason == reason, f"reason is {error.reason!r}, not {reason!r}"
     else:
         raise AssertionError("the task was translated, but it should have been rejected")
 
@@ -175,16 +178,20 @@ def test_plans_a_config_cannot_hold_are_rejected():
     task = make_task("AGMD")
     task["all_objects"][banana] = "Banana"
     task["sequence"][3]["action_objects"]["object"] = banana
-    expect_rejected(task, "one manipulated object")
+    expect_rejected(task, "one manipulated object", "banana1", reason=rddl_to_mygym.REASON_SECOND_OBJECT)
 
     task = make_task("AGMM")
     task["all_objects"][bowl] = "Bowl"
     task["sequence"][3]["action_objects"]["location"] = bowl
-    expect_rejected(task, "one target")
+    expect_rejected(task, "one target", "bowl1", reason=rddl_to_mygym.REASON_SECOND_TARGET)
 
     task = make_task("AG")
     task["all_objects"]["angle_1"] = "RandomRotation"
     task["sequence"][1]["action_objects"]["angle"] = "angle_1"
+    expect_rejected(task, "step 2", "target orientation", reason=rddl_to_mygym.REASON_ROTATION)
+
+    task = make_task("AG")
+    task["sequence"][1]["action_objects"]["speed"] = "fast"
     expect_rejected(task, "not supported")
 
 
@@ -230,6 +237,46 @@ def test_duplicates():
 
 
 # ---------- generator + filter stage, on real generator output ----------
+
+SAMPLER_ORDER_CHECK = """
+import itertools, sys
+sys.path.insert(0, "tests")
+import testing_utils  # the domain: registers the world functions the action definitions need
+import numpy as np
+from rddl.rddl_sampler import RDDLWorld
+
+find = RDDLWorld._find_allowed_subclasses.__wrapped__  # the method itself, without its cache
+
+
+class Alpha: pass
+class Beta: pass
+class Gamma: pass
+
+
+def world(allowed):
+    return type("World", (), {"_allowed_entities": allowed})()
+
+
+for order in itertools.permutations([Alpha, Beta, Gamma]):
+    base = type("Base", (), {"list_subclasses": staticmethod(lambda order=order: list(order))})
+    assert list(find(world(None), base)) == [Alpha, Beta, Gamma], order
+    assert list(find(world(np.asanyarray([Gamma, Alpha])), base)) == [Alpha, Gamma], order
+print("fixed order")
+"""
+
+
+def test_sampler_offers_entity_classes_in_a_fixed_order():
+    """The same seed must give the same tasks in every run.
+
+    The sampler gets the entity classes as a set, which Python walks through in the order of
+    memory addresses; picking from them in that order made a seeded run come out differently
+    every few dozen runs.
+    """
+    result = subprocess.run([sys.executable, "-c", SAMPLER_ORDER_CHECK],
+                            cwd=os.path.dirname(rddl_train.GENERATOR_SCRIPT), env=rddl_train._generator_env(),
+                            capture_output=True, text=True)
+    assert result.returncode == 0 and "fixed order" in result.stdout, result.stderr[-1500:]
+
 
 def test_generator_and_filter_stage():
     with tempfile.TemporaryDirectory() as tmp:
@@ -279,10 +326,10 @@ def test_generator_and_filter_stage():
 # ---------- feasibility verdict ----------
 
 def test_feasibility_is_a_success_rate():
-    assert rddl_train._first_unsolved_stage("A: True, G: True, M: False, D: False") == "M"
-    assert rddl_train._first_unsolved_stage("A: False, G: False") == "A"
+    assert rddl_train.first_unsolved_stage("A: True, G: True, M: False, D: False") == "M"
+    assert rddl_train.first_unsolved_stage("A: False, G: False") == "A"
 
-    originals = (rddl_train.run_test, rddl_train._parse_latest_oraculum_results, rddl_train.ORACULUM_RESULTS_DIR)
+    originals = (rddl_train.run_test, rddl_train.parse_oraculum_results, rddl_train.ORACULUM_RESULTS_DIR)
     with tempfile.TemporaryDirectory() as tmp:
         try:
             rddl_train.ORACULUM_RESULTS_DIR = tmp
@@ -290,7 +337,7 @@ def test_feasibility_is_a_success_rate():
 
             def outcome(successes, trials=10):
                 failed = [(run, "A: True, G: True, M: False") for run in range(trials - successes)]
-                rddl_train._parse_latest_oraculum_results = lambda results_dir: (successes, failed, None)
+                rddl_train.parse_oraculum_results = lambda results_dir: (successes, failed, None)
                 return rddl_train.check_feasibility("unused.json", trials=trials, min_success_rate=0.6)
 
             assert outcome(10) == (True, 10, None)
@@ -301,10 +348,10 @@ def test_feasibility_is_a_success_rate():
             assert outcome(3, trials=5)[0] is True and outcome(2, trials=5)[0] is False
 
             # a run that produced no results is infeasible, and reports no success count
-            rddl_train._parse_latest_oraculum_results = lambda results_dir: (0, [], "No results CSV file was created")
+            rddl_train.parse_oraculum_results = lambda results_dir: (0, [], "No results CSV file was created")
             assert rddl_train.check_feasibility("unused.json", trials=10)[:2] == (False, None)
         finally:
-            rddl_train.run_test, rddl_train._parse_latest_oraculum_results, rddl_train.ORACULUM_RESULTS_DIR = originals
+            rddl_train.run_test, rddl_train.parse_oraculum_results, rddl_train.ORACULUM_RESULTS_DIR = originals
 
 
 # ---------- Rewarder ----------

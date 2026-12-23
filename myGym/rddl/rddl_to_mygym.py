@@ -6,6 +6,7 @@ A task that cannot be expressed as a myGym config raises TaskTranslationError in
 producing a config that only fails later, inside the simulator.
 """
 
+import copy
 import json
 import os
 import re
@@ -29,7 +30,7 @@ ACTION_TO_CODE = {
 _PREDICATE_RE = re.compile(r"^(\w+)\(([^)]*)\)\s*->\s*(True|False)$")
 
 # Generator / pipeline keys not passed to train.py
-_GENERATION_ONLY_KEYS = {
+GENERATION_ONLY_KEYS = {
     "sequence_lengths", "n_repeats", "allowed_actions", "allowed_entities", "allowed_predicates",
     "method", "sample_single_object_per_class", "action_weights", "object_weights",
     "weight_mode", "add_robots", "retry_ad_infinitum",
@@ -51,12 +52,31 @@ STATIC_PREDICATES = frozenset({"IsReachable"})
 # object where the target is").
 SUBGOAL_PREDICATE_NAMES = {"ObjectAt": "Near"}
 
+# The predicates a generated task can ask myGym to check after a protoaction, by their
+# myGym names (ObjectAt appears as Near, see above).
+CHECKABLE_PREDICATES = ("GripperAt", "GripperOpen", "IsHolding", "IsReachable", "Near")
+
 # Action argument names the translation understands, and the role each one plays in myGym.
-_SLOT_GRIPPER, _SLOT_OBJECT, _SLOT_TARGET = "gripper", "object", "location"
+_SLOT_GRIPPER, _SLOT_OBJECT, _SLOT_TARGET, _SLOT_ANGLE = "gripper", "object", "location", "angle"
+
+# What a myGym task cannot hold yet, worded so that the cases can be counted over many tasks.
+REASON_ROTATION = "Rotate needs a target orientation, which a myGym task cannot express yet"
+REASON_SECOND_OBJECT = "more than one manipulated object (a myGym task has one)"
+REASON_SECOND_TARGET = "more than one target (a myGym task has one)"
+REASON_GRIPPER_AS_OBJECT = "a gripper used as an object or a place"
+REASON_SECOND_GRIPPER = "more than one gripper (a myGym task has one robot)"
 
 
 class TaskTranslationError(ValueError):
-    """A generated task cannot be expressed as a myGym config."""
+    """A generated task cannot be expressed as a myGym config.
+
+    reason is the general cause without the task's own names (one of the REASON_* texts
+    where one applies, else the message itself), for counting causes over many tasks.
+    """
+
+    def __init__(self, message: str, reason: str = None):
+        super().__init__(message)
+        self.reason = reason or message
 
 
 def parse_predicate(pred_str: str) -> tuple:
@@ -90,7 +110,8 @@ def _convert_predicate(pred_str: str, name_map: dict, gripper: str = None, renam
             continue
         elif arg == gripper:
             raise TaskTranslationError(
-                f"{pred_str}: the gripper is used as an object or a place, which myGym cannot express")
+                f"{pred_str}: the gripper is used as an object or a place, which myGym cannot express",
+                REASON_GRIPPER_AS_OBJECT)
         else:
             raise TaskTranslationError(f"{pred_str}: '{arg}' is not one of the task's objects")
     suffix = ": True" if value else ": False"
@@ -135,21 +156,26 @@ def _pick_init_goal_objects(task: dict, name_map: dict, gripper) -> tuple:
                     raise TaskTranslationError(f"{where}: '{entity}' is not the task's gripper")
             elif slot in (_SLOT_OBJECT, _SLOT_TARGET):
                 if entity == gripper:
-                    raise TaskTranslationError(f"{where}: the gripper is used as an object or a place")
+                    raise TaskTranslationError(f"{where}: the gripper is used as an object or a place",
+                                               REASON_GRIPPER_AS_OBJECT)
                 if entity not in name_map:
                     raise TaskTranslationError(f"{where}: '{entity}' is not one of the task's objects")
                 if slot == _SLOT_OBJECT:
                     if manipulated not in (None, entity):
                         raise TaskTranslationError(
                             f"{where}: the plan manipulates {name_map[entity]} besides "
-                            f"{name_map[manipulated]}; only one manipulated object per task is supported")
+                            f"{name_map[manipulated]}; only one manipulated object per task is supported",
+                            REASON_SECOND_OBJECT)
                     manipulated = entity
                 else:
                     if target not in (None, entity):
                         raise TaskTranslationError(
                             f"{where}: the plan uses the target {name_map[entity]} besides "
-                            f"{name_map[target]}; only one target per task is supported")
+                            f"{name_map[target]}; only one target per task is supported",
+                            REASON_SECOND_TARGET)
                     target = entity
+            elif slot == _SLOT_ANGLE:
+                raise TaskTranslationError(f"{where}: {REASON_ROTATION}", REASON_ROTATION)
             else:
                 raise TaskTranslationError(f"{where}: this kind of argument is not supported yet")
 
@@ -192,7 +218,8 @@ def _task_gripper(all_objects: dict):
     grippers = [entity for entity, obj_type in all_objects.items() if _is_gripper(obj_type)]
     if len(grippers) > 1:
         raise TaskTranslationError(
-            f"the task uses {len(grippers)} grippers ({', '.join(grippers)}); a myGym config has one robot")
+            f"the task uses {len(grippers)} grippers ({', '.join(grippers)}); a myGym config has one robot",
+            REASON_SECOND_GRIPPER)
     return grippers[0] if grippers else None
 
 
@@ -262,23 +289,34 @@ def _inject_on_top_predicates(init_predicates: list) -> list:
     return init_predicates
 
 
-def _build_subgoal_predicates(sequence: list, name_map: dict, gripper: str = None) -> dict:
+def _build_subgoal_predicates(sequence: list, name_map: dict, gripper: str = None,
+                              checked_predicates=None) -> dict:
     """
     Convert the RDDL plan's step postconditions into myGym's subgoal/goal predicates.
+
+    checked_predicates, when given, names the predicates (by their myGym names) to keep;
+    the plan's other facts are then left unchecked.
     """
     predicates = {}
     for i, step in enumerate(sequence, start=1):
         key = "goal" if i == len(sequence) else f"subgoal{i}"
-        predicates[key] = _convert_predicate_list(step["predicates"], name_map, gripper, exclude=set(),
-                                                  rename=SUBGOAL_PREDICATE_NAMES)
+        converted = _convert_predicate_list(step["predicates"], name_map, gripper, exclude=set(),
+                                            rename=SUBGOAL_PREDICATE_NAMES)
+        if checked_predicates is not None:
+            converted = [p for p in converted if p.split("(", 1)[0] in checked_predicates]
+        predicates[key] = converted
     return predicates
 
 
-def _assemble_config(config_path: str, task_type: str, init_obj: dict, goal_obj: dict, predicates: dict) -> dict:
-    """Load the base config, strip generator-only keys, and stamp in task's computed fields."""
-    with open(config_path, "r", encoding="utf-8") as f:
-        config = json.load(f)
-    for key in _GENERATION_ONLY_KEYS:
+def _assemble_config(config_path: str, task_type: str, init_obj: dict, goal_obj: dict, predicates: dict,
+                     base_config: dict = None) -> dict:
+    """Take the base config, strip generator-only keys, and stamp in task's computed fields."""
+    if base_config is not None:
+        config = copy.deepcopy(base_config)
+    else:
+        with open(config_path, "r", encoding="utf-8") as f:
+            config = json.load(f)
+    for key in GENERATION_ONLY_KEYS:
         config.pop(key, None)
 
     config["task_type"] = task_type
@@ -308,11 +346,23 @@ def _check_task_record(task: dict) -> None:
         raise TaskTranslationError(f"unknown action(s): {', '.join(unknown)}")
 
 
-def build_config_from_task(task: dict, config_path: str = CONFIG_PATH) -> dict:
+def build_config_from_task(task: dict, config_path: str = CONFIG_PATH, base_config: dict = None,
+                           checked_predicates=None) -> dict:
     """Build a myGym training config dict from a single task dict (as yielded by iter_tasks).
+
+    The task's fields are stamped into the base config: base_config when given (a dict, left
+    untouched), else the file at config_path.
+    checked_predicates limits what myGym checks after each protoaction to the named predicates
+    (names from CHECKABLE_PREDICATES); by default every fact of the plan is checked. The init
+    predicates, which place the objects, are not affected.
 
     Raises TaskTranslationError if the task cannot be expressed as a myGym config.
     """
+    if checked_predicates is not None:
+        unknown = sorted(set(checked_predicates) - set(CHECKABLE_PREDICATES))
+        if unknown:
+            raise ValueError(f"unknown predicate(s) {', '.join(unknown)}; "
+                             f"the generated tasks can be checked with: {', '.join(CHECKABLE_PREDICATES)}")
     _check_task_record(task)
     task_type = "".join(ACTION_TO_CODE[action.lower()] for action in task["action_list"])
 
@@ -326,9 +376,9 @@ def build_config_from_task(task: dict, config_path: str = CONFIG_PATH) -> dict:
     predicates = {"init": _inject_on_top_predicates(
         _convert_predicate_list(_initial_state_with_static_facts(task), name_map, gripper, exclude={"OnTop"})
     )}
-    predicates.update(_build_subgoal_predicates(task["sequence"], name_map, gripper))
+    predicates.update(_build_subgoal_predicates(task["sequence"], name_map, gripper, checked_predicates))
 
     init_obj = {"obj_name": init_obj_name, "fixed": 0, "rand_rot": 0, "urdf_name": init_urdf}
     goal_obj = {"obj_name": goal_obj_name, "fixed": 1, "rand_rot": 0, "urdf_name": goal_urdf}
 
-    return _assemble_config(config_path, task_type, init_obj, goal_obj, predicates)
+    return _assemble_config(config_path, task_type, init_obj, goal_obj, predicates, base_config)

@@ -523,8 +523,10 @@ def test_env(env: object, arg_dict: dict) -> None:
         print(results.dtypes)
         print(results)
         print(type(results))
+        results_dir = arg_dict.get("results_dir") or "./oraculum_results"
+        os.makedirs(results_dir, exist_ok=True)
         while True:
-            filename = f"./oraculum_results/results{i}.csv"
+            filename = os.path.join(results_dir, f"results{i}.csv")
             if not(os.path.exists(filename)):
                 break
             i+=1
@@ -843,6 +845,8 @@ def main() -> None:
     parser.add_argument("-vn", "--vinfo", action="store_true", help="Visualize info. Valid arguments: True, False")
     parser.add_argument("-ns", "--network_switcher", default="gt", help="How does a robot switch to next network (gt or keyboard)")
     parser.add_argument("-rr", "--results_report", default = False, help="Shows report of task feasibility and subtask breakdown at the end.")
+    parser.add_argument("-rd", "--results_dir", type=str, default="./oraculum_results",
+                        help="Folder the results report of an oraculum run (results<N>.csv) is written to.")
     parser.add_argument("-tp", "--top_grasp",  default = False, help="Use top grasp when reaching objects with oraculum.")
     # parser.add_argument("-nl", "--natural_language", default=False, help="NL Valid arguments: True, False")
     arg_dict, commands = get_arguments(parser)
