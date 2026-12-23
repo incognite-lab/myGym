@@ -2,7 +2,6 @@ from time import time
 from typing import Callable, Optional, TypeVar
 
 import numpy as np
-import pytest
 
 from rddl import Operand, Variable
 

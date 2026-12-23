@@ -125,12 +125,12 @@ Example generator output. Action sequence shows on each line an action with it's
 Action sequence:
         Approach(gripper: Gripper, object: GraspableObject)
         Grasp(gripper: Gripper, object: GraspableObject)
-        Move(gripper: Gripper, object: GraspableObject, location: Location)
+        Move(gripper: Gripper, object: GraspableObject, location: ObjectEntity)
         Drop(gripper: Gripper, object: GraspableObject)
         Withdraw(gripper: Gripper, object: GraspableObject)
         Approach(gripper: Gripper, object: GraspableObject)
         Grasp(gripper: Gripper, object: GraspableObject)
-        Follow(gripper: Gripper, object: GraspableObject, location: Location)
+        Follow(gripper: Gripper, object: GraspableObject, location: ObjectEntity)
         Rotate(gripper: Gripper, object: GraspableObject, angle: AbstractRotation)
         Drop(gripper: Gripper, object: GraspableObject)
 Initial state:

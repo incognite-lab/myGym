@@ -32,6 +32,7 @@ dependencies = [
     "commentjson>=0.9.0",
     "gymnasium>=1.1.0",
     "protobuf>=3",
+    "typer>=0.12",  # CLI of the bundled RDDL/PRAG task generator (myGym/rddl/rddl/generate.py)
 ]
 requires-python = ">=3.10"
 readme = "README.md"

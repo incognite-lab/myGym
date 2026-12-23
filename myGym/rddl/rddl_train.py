@@ -1,22 +1,62 @@
+"""
+Generate tasks with the bundled RDDL/PRAG generator, check each one with the oraculum and
+train the feasible ones. Everything is configured in rddl_config.json.
+
+    python rddl/rddl_train.py                    # generate, check, train (run from myGym/myGym)
+    python rddl/rddl_train.py --dry-run          # generate and check only
+    python rddl/rddl_train.py --reuse-tasks feasible   # train what an earlier run found feasible
+
+Stages:
+  1. generate    rddl/generate.py writes generated_tasks.yaml
+  2. filter      tasks that cannot be translated, go in circles or repeat another task are removed
+  3. translate   each task becomes a myGym config (rddl_to_mygym.py)
+  4. check       the oraculum runs the task; it is feasible if enough episodes succeed
+  5. train       train.py is started for every feasible task
+"""
+
 import argparse
+import collections
 import contextlib
 import csv
 import glob
 import json
+import math
 import os
 import subprocess
 import sys
 import tempfile
 import yaml
 
-from myGym.rddl.rddl_to_mygym import RDDL_DIR, CONFIG_PATH, TASKS_PATH, build_config_from_task
+from myGym.rddl.rddl_filters import filter_tasks
+from myGym.rddl.rddl_to_mygym import (RDDL_DIR, CONFIG_PATH, TASKS_PATH, TaskTranslationError,
+                                      build_config_from_task)
+
+# Feasibility check defaults, overridden by "feasibility_trials" /
+# "feasibility_min_success_rate" in the config.
+DEFAULT_FEASIBILITY_TRIALS = 10
+DEFAULT_MIN_SUCCESS_RATE = 0.6
 
 PROJECT_ROOT = os.path.dirname(RDDL_DIR)
 GENERATOR_SCRIPT = os.path.join(RDDL_DIR, "rddl", "generate.py")
+# The bundled generator is a plain source tree (not pip-installed): its "rddl" package lives here.
+GENERATOR_SRC = os.path.join(RDDL_DIR, "rddl", "src")
 TEST_SCRIPT = os.path.join(PROJECT_ROOT, "test.py")
 TRAIN_SCRIPT = os.path.join(PROJECT_ROOT, "train.py")
 ORACULUM_RESULTS_DIR = os.path.join(PROJECT_ROOT, "oraculum_results")
 GENERATED_CONFIGS_DIR = os.path.join(RDDL_DIR, "generated_configs")
+
+
+def _generator_env() -> dict:
+    """Environment for the generator subprocess, with the bundled "rddl" package importable.
+
+    The bundled sources go first on PYTHONPATH so that they win over any other "rddl" that
+    happens to be importable (another checkout, or the myGym/rddl folder itself, which Python
+    would otherwise pick up as an empty namespace package).
+    """
+    env = dict(os.environ)
+    inherited = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = GENERATOR_SRC if not inherited else os.pathsep.join([GENERATOR_SRC, inherited])
+    return env
 
 
 def generate_tasks(config_path: str = CONFIG_PATH, output: str = TASKS_PATH) -> int:
@@ -42,18 +82,74 @@ def generate_tasks(config_path: str = CONFIG_PATH, output: str = TASKS_PATH) -> 
         + bool_flag("--retry", "--no-retry", cfg.get("retry_ad_infinitum", True))
         + ["-i", "Approach", "-D", "detailed", "--output", output]
     )
-    result = subprocess.run(cmd, cwd=os.path.dirname(GENERATOR_SCRIPT), capture_output=True, text=True)
+    result = subprocess.run(cmd, cwd=os.path.dirname(GENERATOR_SCRIPT), env=_generator_env(),
+                            capture_output=True, text=True)
     if result.returncode != 0:
         tail = "\n".join((result.stdout + result.stderr).splitlines()[-50:])
         print(f"Generator failed:\n{tail}")
     return result.returncode
 
 
-def mark_task(tasks_yaml_path: str, length, idx: int, feasible: bool) -> None:
-    """Set the feasible flag on a single task in the YAML (true/false; absent = untested)."""
+def filter_generated_tasks(tasks_yaml_path: str = TASKS_PATH, config_path: str = CONFIG_PATH) -> dict:
+    """Remove the tasks that are not worth a feasibility check from a freshly generated YAML.
+
+    Removed are tasks the translation rejects, sequences that go in circles (config key
+    "filter_degenerate", default true) and repetitions of an earlier task (config key
+    "dedupe": "task" (default, same actions on the same kinds of objects), "chain" (same
+    action sequence) or "none"). The YAML is rewritten in place; the counts are stored in
+    its metadata under "filtered" and returned.
+    """
+    with open(config_path) as f:
+        cfg = json.load(f)
+    with open(tasks_yaml_path) as f:
+        data = yaml.safe_load(f)
+
+    kept, dropped = filter_tasks(
+        data["tasks"],
+        dedupe=cfg.get("dedupe", "task"),
+        drop_degenerate=cfg.get("filter_degenerate", True),
+        validate=lambda task: build_config_from_task(task, config_path),
+    )
+    counts = collections.Counter(kind for _length, _idx, kind, _reason in dropped)
+    summary = {
+        "generated": sum(len(task_list) for task_list in data["tasks"].values()),
+        "kept": sum(len(task_list) for task_list in kept.values()),
+        "invalid": counts["invalid"],
+        "degenerate": counts["degenerate"],
+        "duplicate": counts["duplicate"],
+    }
+    invalid_reasons = sorted({reason for _length, _idx, kind, reason in dropped if kind == "invalid"})
+    if invalid_reasons:
+        summary["invalid_reasons"] = invalid_reasons
+
+    data["tasks"] = kept
+    metadata = data.setdefault("metadata", {})
+    metadata["filtered"] = summary
+    metadata["total_tasks"] = summary["kept"]
+    with open(tasks_yaml_path, "w", encoding="utf-8") as f:
+        yaml.dump(data, f, allow_unicode=True, sort_keys=False)
+    return summary
+
+
+def _describe_filtering(summary: dict) -> str:
+    text = (f"Generated {summary['generated']} tasks, kept {summary['kept']}: removed "
+            f"{summary['degenerate']} going in circles, {summary['duplicate']} repeated, "
+            f"{summary['invalid']} not translatable.")
+    for reason in summary.get("invalid_reasons", []):
+        text += f"\n  not translatable: {reason}"
+    return text
+
+
+def mark_task(tasks_yaml_path: str, length, idx: int, feasible: bool, success_rate: float = None) -> None:
+    """Set the feasible flag on a single task in the YAML (true/false; absent = untested).
+
+    success_rate, when given, is stored next to it as "oracle_success_rate".
+    """
     with open(tasks_yaml_path) as f:
         data = yaml.safe_load(f)
     data["tasks"][length][idx]["feasible"] = feasible
+    if success_rate is not None:
+        data["tasks"][length][idx]["oracle_success_rate"] = round(success_rate, 3)
     with open(tasks_yaml_path, "w", encoding="utf-8") as f:
         yaml.dump(data, f, allow_unicode=True, sort_keys=False)
 
@@ -125,11 +221,37 @@ def run_train(config_path: str, args: list = None) -> int:
     return result.returncode
 
 
-def check_feasibility(config_path: str, args: list = None, trials: int = 3, min_success: int = 3, timeout: int = 60):
+def _first_unsolved_stage(subtasks: str) -> str:
+    """'A: True, G: True, M: False, D: False' -> 'M': the stage an episode got stuck in."""
+    for part in (subtasks or "").split(","):
+        stage, _, status = part.partition(":")
+        if status.strip() != "True":
+            return stage.strip() or "?"
+    return "?"
+
+
+def _feasibility_timeout(config_path: str, trials: int) -> float:
+    """Time limit for one check: start-up plus a generous budget for episodes that run to the step limit."""
+    try:
+        with open(config_path) as f:
+            max_episode_steps = int(json.load(f).get("max_episode_steps", 1024))
+    except (OSError, ValueError, TypeError):
+        max_episode_steps = 1024
+    return 60 + trials * max_episode_steps * 0.01
+
+
+def check_feasibility(config_path: str, args: list = None, trials: int = DEFAULT_FEASIBILITY_TRIALS,
+                      min_success_rate: float = DEFAULT_MIN_SUCCESS_RATE, timeout: float = None):
     """
     Check config feasibility with oraculum before training.
 
-    Returns (feasible: bool, success_count: int, error: str or None).
+    The task is feasible if the oraculum solves it in at least min_success_rate of the
+    trials. A rate over several episodes is used rather than "all of a few": even a sound
+    task fails now and then (an object placed where the arm cannot quite reach it, an object
+    rolling away after a drop), so demanding every episode rejects good tasks by chance.
+
+    Returns (feasible: bool, success_count: int or None, error: str or None); success_count is
+    None when the check produced no episode results at all (crash, timeout).
     """
     os.makedirs(ORACULUM_RESULTS_DIR, exist_ok=True)
     for stale_file in glob.glob(os.path.join(ORACULUM_RESULTS_DIR, "results*.csv")):
@@ -141,19 +263,25 @@ def check_feasibility(config_path: str, args: list = None, trials: int = 3, min_
         "--eval_episodes", str(trials),
         "-rr", "True",  # Enable results report
     ]
+    if timeout is None:
+        timeout = _feasibility_timeout(config_path, trials)
 
     try:
         result = run_test(config_path, oraculum_args, capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return False, 0, f"Feasibility check timed out after {timeout} seconds"
+        return False, None, f"Feasibility check timed out after {timeout:.0f} seconds"
 
-    success_count, _failed_subtasks, parse_error = _parse_latest_oraculum_results(ORACULUM_RESULTS_DIR)
+    success_count, failed_subtasks, parse_error = _parse_latest_oraculum_results(ORACULUM_RESULTS_DIR)
     if parse_error:
-        error_msg = result.stderr.strip() if result.stderr else parse_error
-        return False, 0, error_msg
+        stderr_tail = "\n".join((result.stderr or "").strip().splitlines()[-8:])
+        return False, None, stderr_tail or parse_error
 
+    min_success = math.ceil(trials * min_success_rate - 1e-9)
     if success_count < min_success:
-        return False, success_count, f"Only {success_count}/{trials} oraculum trials succeeded (minimum required: {min_success})"
+        stuck = collections.Counter(_first_unsolved_stage(subtasks) for _run, subtasks in failed_subtasks)
+        stuck_at = ", ".join(f"{stage} x{count}" for stage, count in stuck.most_common())
+        return False, success_count, (f"only {success_count}/{trials} oraculum episodes succeeded "
+                                      f"(at least {min_success} required); stuck at: {stuck_at}")
 
     return True, success_count, None
 
@@ -173,11 +301,10 @@ def _task_selected(task: dict, select: str) -> bool:
 
 
 @contextlib.contextmanager
-def _task_config_path(task: dict):
-    """Build task's config, write it to a temp file, and yield (config, config_path)."""
-    config = build_config_from_task(task)
+def _temp_config_file(config: dict):
+    """Write config to a temp file and yield its path (test.py/train.py take a config path)."""
     with tempfile.TemporaryDirectory() as tmp_dir:
-        yield config, write_config(config, os.path.join(tmp_dir, "config.json"))
+        yield write_config(config, os.path.join(tmp_dir, "config.json"))
 
 
 def _maybe_save_config(config: dict, length, idx: int, save_mode: str, feasible: bool) -> None:
@@ -215,34 +342,54 @@ def _parse_args():
 def main():
     args, remaining = _parse_args()
     select = args.select or "untested"
+    with open(CONFIG_PATH) as f:
+        cfg = json.load(f)
+    trials = int(cfg.get("feasibility_trials", DEFAULT_FEASIBILITY_TRIALS))
+    min_success_rate = float(cfg.get("feasibility_min_success_rate", DEFAULT_MIN_SUCCESS_RATE))
 
-    if _should_generate(args.select is not None, TASKS_PATH) and generate_tasks() != 0:
-        print("Task generation failed.")
-        sys.exit(1)
+    if _should_generate(args.select is not None, TASKS_PATH):
+        if generate_tasks() != 0:
+            print("Task generation failed.")
+            sys.exit(1)
+        summary = filter_generated_tasks()
+        print(_describe_filtering(summary))
+        if summary["kept"] == 0:
+            print("No usable task was generated.")
+            sys.exit(1)
 
     for length, idx, task in iter_tasks(TASKS_PATH, status="all"):
         if not _task_selected(task, select):
             continue
 
-        with _task_config_path(task) as (config, config_path):
+        try:
+            config = build_config_from_task(task)
+        except TaskTranslationError as error:
+            # can only happen for a reused YAML: fresh ones are filtered right after generation
+            print(f"Task [{length}][{idx}] cannot be translated to a myGym config: {error}")
+            mark_task(TASKS_PATH, length, idx, False)
+            continue
+        label = f"Task [{length}][{idx}] {config['task_type']}"
+
+        with _temp_config_file(config) as config_path:
             if task.get("feasible") is True:
                 feasible, status = True, "already marked feasible"
             else:
-                feasible, n, err = check_feasibility(config_path, remaining)
-                mark_task(TASKS_PATH, length, idx, feasible)
-                status = f"feasibility check passed ({n} trials)" if feasible else f"feasibility check failed: {err}"
+                feasible, n, err = check_feasibility(config_path, remaining, trials, min_success_rate)
+                mark_task(TASKS_PATH, length, idx, feasible, success_rate=None if n is None else n / trials)
+                status = (f"feasibility check passed ({n}/{trials} oraculum episodes)" if feasible
+                          else f"feasibility check failed: {err}")
 
             _maybe_save_config(config, length, idx, args.save_configs, feasible)
 
             if not feasible:
-                print(f"Task [{length}][{idx}] {status}.")
+                print(f"{label} {status}.")
                 continue
 
             if args.dry_run:
-                print(f"Task [{length}][{idx}] {status}, dry run: skipping training.")
+                print(f"{label} {status}, dry run: skipping training.")
                 continue
 
-            print(f"Task [{length}][{idx}] {status}, starting training.")
+            print(f"{label} {status}, starting training.")
             run_train(config_path, remaining)
 
     sys.exit(0)

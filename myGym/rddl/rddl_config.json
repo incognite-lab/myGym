@@ -30,6 +30,11 @@
     "add_robots": true,
     "retry_ad_infinitum": true,
 
+    "dedupe": "task",
+    "filter_degenerate": true,
+    "feasibility_trials": 10,
+    "feasibility_min_success_rate": 0.6,
+
     "task_type"             :"",
     "natural_language"      :0,
     "task_objects"          :[],

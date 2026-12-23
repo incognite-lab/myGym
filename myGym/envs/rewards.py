@@ -343,6 +343,10 @@ class Rewarder(UniversalReward):
 
     def reset(self, observation=None):
         """Reset all state for both UniversalReward and Rewarder."""
+        # The goal must be reached again in every episode: without clearing this flag, every
+        # episode after the first successful one is counted as a success as soon as its last
+        # stage reports arm+gripper solved, whether or not the goal predicates hold.
+        self.finished = False
         # Reset UniversalReward state variables
         self.step = 0
         self.owner = 0
