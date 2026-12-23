@@ -20,22 +20,19 @@ The implemented predicates are:
     Touching
     OnTop     (G)
     Inside    (G)
-    Near      (G)
+    Near
     Far
     ObjectAt  (G)
     Above     (G)
     Below     (G)
     LeftOf    (G)
     RightOf   (G)
-    InFrontOF (G)
+    InFrontOf (G)
     Behind    (G)
-    Nextto    (G)
+    NextTo    (G)
 
  - (G) = able to generate sampling area for placing objects
  - gripper predicates are used without gripper parameter in config file - GripperAt(obj)
- - TODO! implement negation on predicates generating area at init 
- - TODO? Stack (for pans), Rotated (for gen)
-
 
 Predicate checkers:
  PredicateResolver and its child classes:
@@ -45,11 +42,25 @@ Predicate checkers:
     SubgoalPredicateResolver
 """
 
+"""
+Problems with the current logic:
+  Any area can only be rectangular
+    - objs represented as bounding boxes
+    - reachable area not accurate
+    - negation cannot be represented mathematically (cannot substract inner rectangle
+      from area because the area can be only represented as full rectangle)
+    - position of already sampled objects cannot be excluded form sampling area
+        -> hight chance of collision from sampling NextTo(obj1, obj2), it is solved
+           by randomly selecting side, but in cost of big limitation (see NextTo)
+"""
+
 import os
 import numpy as np
+import random
 import re
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
+from functools import partial
 
 from myGym.envs import env_object
 from myGym.utils.helpers import get_workspace_dict, get_robot_dict
@@ -69,21 +80,18 @@ TOLERANCE = 0.02       # tolerance for touching bounding boxes
 TOLERANCE_DEG = 15     # rotation tolerance for upright position
 CLOSE = 0.02           # max dist to be close enough
 FAR = 2                # min dist to be far enough
-MAX_HEIGHT = 1         # max sampling height for above predicate
-MIN_HEIGHT = -1        # max sampling height for under predicate
+MAX_HEIGHT = 0.5         # max sampling height for above predicate
 
 
 # ---------- area / geometry helpers ----------
 
-def get_infinite_area() -> Area:
+def get_unconstrained_area() -> Area:
     """
-    Return an unconstrained 3D area
+    Return an unconstrained 3D area for sampling objects
     """
-    return [
-        -float("inf"), float("inf"),
-        -float("inf"), float("inf"),
-        -float("inf"), float("inf"),
-    ]
+    return [-2, 2,
+            -2, 2,
+            -2, 2]
 
 def get_range_intersection(area_a: Area, area_b: Area) -> Area|None:
     """
@@ -168,6 +176,38 @@ def get_bounding_box_limits(obj) -> BBox:
         obj_min, obj_max = obj.get_bounding_box()[0], obj.get_bounding_box()[4]
     return obj_min, obj_max
 
+def get_object_extent_from_urdf(obj1_urdf: str, pybullet_client, env=None) -> tuple[Point3D, Point3D, Point3D]:
+    """
+    Briefly spawn obj1 to measure its own bounding box and origin position.
+    Used by predicates that need to know obj1's size before placing it
+    (e.g. to offset a sampling boundary by obj1's own extent).
+    Returns (obj_min, obj_max, obj_pos).
+    """
+    if os.path.splitext(os.path.basename(obj1_urdf))[0] == "towertarget":
+        obj1_urdf = env._get_urdf_filename("kostka")
+
+    temp_obj = env_object.EnvObject(
+        obj1_urdf,
+        position=[0.0, 0.0, 1.0],
+        orientation=[0.0, 0.0, 0.0, 1.0],
+        pybullet_client=pybullet_client,
+        fixed=True,
+    )
+
+    obj_min, obj_max = get_bounding_box_limits(temp_obj)
+    obj_pos = temp_obj.get_position()
+    pybullet_client.removeBody(temp_obj.uid)
+
+    return obj_min, obj_max, obj_pos
+
+def get_edge_offset_from_urdf(obj1_urdf: str, pybullet_client, axis: int, edge: str, env=None) -> float:
+    """
+    Return the distance from obj1's own origin to one edge of its bounding
+    box. axis: 0=X, 1=Y, 2=Z. edge: "min" or "max".
+    """
+    obj_min, obj_max, obj_pos = get_object_extent_from_urdf(obj1_urdf, pybullet_client, env)
+    return (obj_pos[axis] - obj_min[axis]) if edge == "min" else (obj_max[axis] - obj_pos[axis])
+
 def get_desk_area(table_obj) -> Area:
     """
     Return manually defined desk operation area
@@ -245,12 +285,21 @@ class IsReachable(AreaPredicate):
         obj_position = obj.get_position()
         return pos_inside_area(obj_position, reachable_area)
 
-    def compute_area(self, robot, grip_type: str | None) -> Area:
+    def compute_area(self, robot, grip_type: str | None, neg: bool = False) -> Area:
         """
         Return reachable area for default robot position
         """
-        reachable_area = np.array(self._get_reachable_range(robot, grip_type))
-        return reachable_area.tolist()
+        if neg:
+            return self._get_unreachable_range(robot, grip_type)
+        
+        reachable_area = self._get_reachable_range(robot, grip_type)
+        return reachable_area
+
+    @staticmethod
+    def _get_unreachable_range(robot, grip_type: str | None) -> Area:
+        # TODO different for each robot and grip type
+        # not that much useful
+        return [1, 3, -0.5, 0.5, -0.07, 1]
 
     @staticmethod
     def _get_reachable_range(robot, grip_type: str | None) -> Area:
@@ -333,12 +382,19 @@ class OnTop(AreaPredicate):
 
         return bottom_is_near_top and center_inside_support_xy
 
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
+    def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
         """
         Return sampling area for obj1 origin so that obj1 is placed on top of obj2
         """
-        ws_dict = get_workspace_dict()
+        if neg:
+            return self._compute_negated_area(obj1_urdf, obj2, env)
+        
+        return self._compute_top_area(obj1_urdf, obj2, env)
+        
 
+    @staticmethod
+    def _compute_top_area(obj1_urdf: str, obj2, env=None) -> Area:
+        ws_dict = get_workspace_dict()
         if obj2.name in ws_dict:
             # place at random pos on top of the table
             xy_min, xy_max = get_desk_sampling_area(obj2)
@@ -349,33 +405,28 @@ class OnTop(AreaPredicate):
             xy_min = xy_max = obj2.get_position()
             placing_height = obj2.get_bounding_box()[4][2]
 
-        placing_height += self._get_bottom_offset_from_urdf(obj1_urdf, obj2.p, env)
+        placing_height += get_edge_offset_from_urdf(obj1_urdf, obj2.p, axis=2, edge="min", env=env)
         sampling_area = [xy_min[0], xy_max[0],
-                         xy_min[1], xy_max[1],
-                         placing_height, placing_height]
+                            xy_min[1], xy_max[1],
+                            placing_height, placing_height]
 
         return sampling_area
-
-    @staticmethod
-    def _get_bottom_offset_from_urdf(obj1_urdf: str, pybullet_client, env=None) -> float:
-        if os.path.splitext(os.path.basename(obj1_urdf))[0] == "towertarget":
-            obj1_urdf = env._get_urdf_filename("kostka")
-
-        temp_obj = env_object.EnvObject(
-            obj1_urdf,
-            position=[0.0, 0.0, 1.0],
-            orientation=[0.0, 0.0, 0.0, 1.0],
-            pybullet_client=pybullet_client,
-            fixed=True,
-        )
-
-        obj_min = temp_obj.get_bounding_box()[0]
-        obj_pos = temp_obj.get_position()
-        pybullet_client.removeBody(temp_obj.uid)
-
-        bottom_offset = obj_pos[2] - obj_min[2]
-        return bottom_offset
     
+    def _compute_negated_area(self, obj1_urdf: str, obj2, env=None) -> Area:
+        ws_dict = get_workspace_dict()
+
+        if obj2.name in ws_dict:
+            # obj cannot be on top of table, place it above
+            sampling_area = self._compute_top_area(obj1_urdf, obj2, env)
+            
+            sampling_area[-2] += CLOSE
+            sampling_area[-1] += MAX_HEIGHT
+            return sampling_area
+
+        else:
+            # we dont need placing on top, return unconstrained area
+            return get_unconstrained_area()
+
     @staticmethod
     def is_target_obj(obj):
         """
@@ -403,20 +454,28 @@ class Above(AreaPredicate):
         # 2. obj XY intersect
         return aabb_overlap(obj1_min, obj1_max, obj2_min, obj2_max, 2)
 
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
+    def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
         """
         Return sampling area for obj1 origin so that obj1 is placed above obj2
         """
-        sampling_area = OnTop().compute_area(obj1_urdf, obj2, env)
+        if neg:
+            return self._compute_negated_area(obj1_urdf, obj2, env)
 
-        if sampling_area[-2] < MAX_HEIGHT:
-            sampling_area[-1] = MAX_HEIGHT
-        else:
-            print(f"WARNING: Not able to place {obj1_urdf} above {obj2.name}, max height exceeded.")
-            sampling_area = None
+        sampling_area = OnTop().compute_area(obj1_urdf, obj2, env)
+        sampling_area[-1] += MAX_HEIGHT
         return sampling_area
 
-    
+
+    @staticmethod
+    def _compute_negated_area(obj1_urdf: str, obj2, env=None) -> Area:
+        """
+        WARNING: Use Above(obj2, obj1):True instead of Above(obj1, obj2):False
+                 if possible, obj2 is already placed and there migh not be room
+                 left under it for placing obj1
+        """
+        return Below().compute_area(obj1_urdf, obj2, env)
+
+
 class Below(AreaPredicate):
     """
     Check whether object1 is below object2
@@ -428,10 +487,15 @@ class Below(AreaPredicate):
         """
         return Above().check(obj2, obj1)
 
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
+    def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
         """
         Return sampling area for obj1 origin so that obj1 is placed below obj2
+        WARNING: use Above(obj2, obj1) + OnTop(obj1, table) instead if possible,
+                 there is no logic to leave room on the table for obj1 when placing obj2
         """
+        if neg:
+            return Above().compute_area(obj1_urdf, obj2, env)
+
         ws_dict = get_workspace_dict()
 
         if obj2.name in ws_dict:
@@ -444,37 +508,12 @@ class Below(AreaPredicate):
             xy_min = xy_max = obj2.get_position()
             placing_height = obj2.get_bounding_box()[0][2]
 
-        placing_height -= self._get_top_offset_from_urdf(obj1_urdf, obj2.p, env)
-
-        if placing_height < MIN_HEIGHT:
-            print(f"WARNING: Not able to place {obj1_urdf} under {obj2.name}, min height exceeded.")
-            return None
+        placing_height -= get_edge_offset_from_urdf(obj1_urdf, obj2.p, axis=2, edge="max", env=env)
 
         sampling_area = [xy_min[0],  xy_max[0],
                          xy_min[1],  xy_max[1],
-                         MIN_HEIGHT, placing_height]
+                         placing_height-MAX_HEIGHT, placing_height]
         return sampling_area
-
-
-    @staticmethod
-    def _get_top_offset_from_urdf(obj1_urdf: str, pybullet_client, env=None) -> float:
-        if os.path.splitext(os.path.basename(obj1_urdf))[0] == "towertarget":
-            obj1_urdf = env._get_urdf_filename("kostka")
-
-        temp_obj = env_object.EnvObject(
-            obj1_urdf,
-            position=[0.0, 0.0, 1.0],
-            orientation=[0.0, 0.0, 0.0, 1.0],
-            pybullet_client=pybullet_client,
-            fixed=True,
-        )
-
-        obj_top = temp_obj.get_bounding_box()[4]
-        obj_pos = temp_obj.get_position()
-        pybullet_client.removeBody(temp_obj.uid)
-
-        top_offset = obj_top[2] - obj_pos[2]
-        return top_offset
 
 
 class Inside(AreaPredicate):
@@ -495,17 +534,28 @@ class Inside(AreaPredicate):
         obj2_area = [obj2_min, obj2_max]
         return pos_inside_area(obj1_bottom, obj2_area)
 
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
+    def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
         """
         Return sampling area for obj1 so that obj1 is inside obj2,
         obj1 center is at obj2 center
         NOTE: use OnTop() instead for hollow containers (e.g. bowl) to drop obj inside
         """
-        # 1. check obj1 fits inside obj2
-        # TODO
+        if neg:
+            # we dont need placing inside, return unconstrained area
+            return get_unconstrained_area()
+
+        ws_dict = get_workspace_dict()
+        if obj2.name in ws_dict:
+            print(f"WARNING: Not possible to place {obj1_urdf} inside workspace {obj2.name}.")
+            return None
+
+        # 1. check if obj1 fits inside obj2
         obj1_min, obj1_max = self._get_bounding_box_from_urdf(obj1_urdf, obj2.get_position(), obj2.p, env)
         obj2_min, obj2_max = get_bounding_box_limits(obj2)
-        area
+        fits = np.all(np.array([obj2_min, obj1_max]) < np.array([obj1_min, obj2_max]))
+        if not fits:
+            print(f"WARNING: Not able to place {obj1_urdf} inside {obj2.name}.")
+            return None
 
         # 2. return obj2 pos
         return ObjectAt().compute_area(obj2)
@@ -559,7 +609,7 @@ class Empty(Predicate):
         return True
 
 
-class Near(AreaPredicate):
+class Near(Predicate):
     """
     Check whether obj1 is close to obj2
     """
@@ -572,17 +622,6 @@ class Near(AreaPredicate):
         obj2_min, obj2_max = get_bounding_box_limits(obj2)
         distance = get_aabb_distance(obj1_min, obj1_max, obj2_min, obj2_max)
         return distance < CLOSE
-
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
-            """
-            Return sampling area for obj1 so that obj1 is next to obj2
-            NOTE: hight chance for object collision
-                  similar to NextTo(), but generates also on top
-            """
-            # TODO
-            # 1. if pos (Left, Behind, OnTop) not defined by other predicate,
-            #    choose randomly to avoid collision
-            # 2. return pos for obj1 near obj2 on that side
 
 
 class Far(Predicate):
@@ -617,11 +656,14 @@ class ObjectAt(AreaPredicate):
         # separate dist when placing obj for z based on obj height?
         return distance < CLOSE
 
-    def compute_area(self, obj2) -> Area:
+    def compute_area(self, obj2, neg: bool = False) -> Area:
         """
         Return sampling area for obj1 so that obj1 has the same position as obj2
         """
-        # TODO: check
+        if neg:
+            # we dont need placing at obj2 pos, return unconstrained area
+            return get_unconstrained_area()
+        
         sampling_area = np.repeat(obj2.get_position(), 2)
         return sampling_area.tolist()
 
@@ -636,22 +678,31 @@ class LeftOf(AreaPredicate):
         """
         Return True if max obj1 Y <= min obj2 Y
         """
-        if not InSimilarHeight().check(obj1, obj2):
-            return False
         
         _, obj1_max = get_bounding_box_limits(obj1)
         obj2_min, _ = get_bounding_box_limits(obj2)
 
-        # 1. max obj1 Y <= min obj2 Y
-        return obj1_max[1] <= (obj2_min[1] + TOLERANCE)
+        # 1. max obj1 Y >= min obj2 Y
+        return obj1_max[1] >= (obj2_min[1] + TOLERANCE)
 
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
-            """
-            Return sampling area for obj1 so that obj1 is on the left of obj2
-            """
-            # TODO:
-            
-    
+    def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
+        """
+        Return sampling area for obj1 so that obj1 is on the left of obj2
+        """
+        if neg:
+            # LeftOf(obj1, obj2):False == RightOf(obj1, obj2):True
+            return RightOf().compute_area(obj1_urdf, obj2, env)
+        
+        min_y = obj2.get_bounding_box()[4][1]
+        min_y += get_edge_offset_from_urdf(obj1_urdf, obj2.p, axis=1, edge="min", env=env)
+
+        sampling_area = get_unconstrained_area()
+        if not min_y < sampling_area[3]:
+            sampling_area = get_unconstrained_area()
+
+        sampling_area[2] = min_y
+        return sampling_area
+
 
 class RightOf(AreaPredicate):
     """
@@ -664,14 +715,26 @@ class RightOf(AreaPredicate):
         """
         return LeftOf().check(obj2, obj1)
 
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
+    def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
         """
         Return sampling area for obj1 so that obj1 is on the right of obj2
         """
-        # TODO:
+        if neg:
+            # RightOf(obj1, obj2):False == LeftOf(obj1, obj2):True
+            return LeftOf().compute_area(obj1_urdf, obj2, env)
+        
+        max_y = obj2.get_bounding_box()[0][1]
+        max_y -= get_edge_offset_from_urdf(obj1_urdf, obj2.p, axis=1, edge="max", env=env)
+
+        sampling_area = get_unconstrained_area()
+        if not sampling_area[2] < max_y:
+            sampling_area = get_unconstrained_area()
+
+        sampling_area[3] = max_y
+        return sampling_area
 
 
-class InFrontOF(AreaPredicate):
+class InFrontOf(AreaPredicate):
     """
     Check if obj1 is in front of obj2
     """
@@ -680,8 +743,6 @@ class InFrontOF(AreaPredicate):
         """
         Return True if max obj1 X <= min obj2 X
         """
-        if not InSimilarHeight().check(obj1, obj2):
-            return False
         
         _, obj1_max = get_bounding_box_limits(obj1)
         obj2_min, _ = get_bounding_box_limits(obj2)
@@ -689,11 +750,23 @@ class InFrontOF(AreaPredicate):
         # 1. max obj1 X <= min obj2 X
         return obj1_max[0] <= (obj2_min[0] + TOLERANCE)
 
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
+    def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
         """
         Return sampling area for obj1 so that obj1 is in front of obj2
         """
-        # TODO:
+        if neg:
+            # InFrontOf(obj1, obj2):False == Behind(obj1, obj2):True
+            return Behind().compute_area(obj1_urdf, obj2, env)
+
+        max_x = obj2.get_bounding_box()[0][0]
+        max_x -= get_edge_offset_from_urdf(obj1_urdf, obj2.p, axis=0, edge="max", env=env)
+
+        sampling_area = get_unconstrained_area()
+        if not sampling_area[0] < max_x:
+            sampling_area = get_unconstrained_area()
+
+        sampling_area[1] = max_x
+        return sampling_area         
 
 
 class Behind(AreaPredicate):
@@ -705,37 +778,78 @@ class Behind(AreaPredicate):
         """
         Return True if min obj1 X >= max obj2 X
         """
-        return InFrontOF().check(obj2, obj1)
+        return InFrontOf().check(obj2, obj1)
 
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
+    def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
         """
         Return sampling area for obj1 so that obj1 is behind obj2
         """
-        # TODO:
+        if neg:
+            # Behind(obj1, obj2):False == InFrontOf(obj1, obj2):True
+            return InFrontOf().compute_area(obj1_urdf, obj2, env)
+        
+        min_x = obj2.get_bounding_box()[4][0]
+        min_x += get_edge_offset_from_urdf(obj1_urdf, obj2.p, axis=0, edge="min", env=env)
+
+        sampling_area = get_unconstrained_area()
+        if not min_x < sampling_area[1]:
+            sampling_area = get_unconstrained_area()
+
+        sampling_area[0] = min_x
+        return sampling_area
 
 
-class Nextto(AreaPredicate):
+class NextTo(AreaPredicate):
     """
     objects are close at similar height
     """
 
     def check(self, obj1, obj2) -> bool:
         """
+        Check whether obj1 is next to obj2
         """
         if not InSimilarHeight().check(obj1, obj2):
             return False
         
-        return Near().check(obj1, obj2)
+        obj1_min, obj1_max = get_bounding_box_limits(obj1)
+        obj2_min, obj2_max = get_bounding_box_limits(obj2)
+        distance = get_aabb_distance(obj1_min, obj1_max, obj2_min, obj2_max)
+        return distance < 3*CLOSE
 
-    def compute_area(self, obj1_urdf: str, obj2, env=None) -> Area:
+    def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
         """
-        Return sampling area for obj1 so that obj1 is next to obj2
-        NOTE: hight chance for object collision
+        Return base sampling area for obj1 close to obj2, at obj2's own height.
+        WARNING: high chance of collision between the objects - meant to be
+                 further restricted to one side (LeftOf/RightOf/InFrontOf/Behind,
+                 or _apply_on_random_side) before sampling from it
+        WARNING2: Not meant to be use negated for obj sampling, uses only randomness
+                  - high chance of sampling incorrectly
         """
-        # TODO
-        # 1. if side (Left, Behind, ...) not defined by other predicate,
-        #    choose randomly to avoid collision
-        # 2. return near pos on that side
+        if neg:
+            print(f"WARNING: Negation of sampling area for NextTo doesnt exist.")
+            return get_unconstrained_area()
+        
+        obj2_min, obj2_max = get_bounding_box_limits(obj2)
+        margin = self._get_side_offset_from_urdf(obj1_urdf, obj2.p, env) + 2*TOLERANCE
+
+        return [
+            obj2_min[0] - margin,    obj2_max[0] + margin,
+            obj2_min[1] - margin,    obj2_max[1] + margin,
+            obj2_min[2] - TOLERANCE, obj2_max[2] + TOLERANCE,
+        ]
+
+    @staticmethod
+    def _get_side_offset_from_urdf(obj1_urdf: str, pybullet_client, env=None) -> float:
+        """
+        Return the larges offset
+        """
+        obj_min, obj_max, obj_pos = get_object_extent_from_urdf(obj1_urdf, pybullet_client, env)
+
+        front_offset = obj_pos[0] - obj_min[0]
+        back_offset = obj_max[0] - obj_pos[0]
+        left_offset = obj_pos[1] - obj_min[1]
+        right_offset = obj_max[1] - obj_pos[1]
+        return max(front_offset, back_offset, left_offset, right_offset)
 
 
 class InSimilarHeight():
@@ -749,7 +863,8 @@ class InSimilarHeight():
         """
         obj1_min, obj1_max = get_bounding_box_limits(obj1)
         obj2_min, obj2_max = get_bounding_box_limits(obj2)
-        return obj1_min[2] <= obj2_max[2] and obj1_max[2] >= obj2_min[2] 
+        return (obj1_min[2] <= obj2_max[2] + TOLERANCE and
+                obj2_min[2] <= obj1_max[2] + TOLERANCE)
 
 
 class Upright(Predicate):
@@ -849,30 +964,6 @@ class PredicateResolver:
                 return False
 
         return True
-
-    def get_failed_predicates(self, placed_objects: dict, env, predicates: dict, grip_type: str | None = None) -> list[str]:
-        """
-        Return list of selected predicate strings that evaluated to False
-        """
-        if self.predicate_key is None:
-            return []
-
-        selected_predicates = predicates.get(self.predicate_key, []) if predicates else []
-
-        if not selected_predicates:
-            return []
-
-        failed = []
-        try:
-            objects_by_name = self._build_object_lookup(env, placed_objects)
-            for raw_str, predicate in zip(selected_predicates, self._parse_predicates(selected_predicates)):
-                if not self._check_predicate(predicate, objects_by_name, grip_type):
-                    failed.append(raw_str)
-        except Exception:
-            pass
-
-        return failed
-
     
     
     @staticmethod
@@ -937,7 +1028,7 @@ class PredicateResolver:
             return GripperStatus().check(gripper, status)
 
 
-        if predicate.predicate == "Reachable":
+        if predicate.predicate == "IsReachable":
             obj_name = predicate.args[0]
             result = IsReachable().check(objects_by_name["robot"], objects_by_name[obj_name], grip_type)
 
@@ -981,17 +1072,17 @@ class PredicateResolver:
             obj1_name, obj2_name = predicate.args
             result = RightOf().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
 
-        elif predicate.predicate == "InFrontOF":
+        elif predicate.predicate == "InFrontOf":
             obj1_name, obj2_name = predicate.args
-            result = InFrontOF().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
+            result = InFrontOf().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
 
         elif predicate.predicate == "Behind":
             obj1_name, obj2_name = predicate.args
             result = Behind().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
 
-        elif predicate.predicate == "Nextto":
+        elif predicate.predicate == "NextTo":
             obj1_name, obj2_name = predicate.args
-            result = Nextto().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
+            result = NextTo().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
 
         elif predicate.predicate == "Far":
             obj1_name, obj2_name = predicate.args
@@ -1072,47 +1163,66 @@ class InitPredicateResolver(PredicateResolver):
         placed_objects.setdefault("table", table)
         placed_objects.setdefault("workspace", table)
         obj1_urdf = obj_info["urdf"]
-        default_table_area = OnTop().compute_area(obj1_urdf, table, env)
         predicates = self._filter_obj_predicates(predicates, obj_info["obj_name"])
 
         if not predicates:
-            return default_table_area
+            # return reachable area on table if not specified
+            table_area = OnTop().compute_area(obj1_urdf, table, env)
+            reachable_area = IsReachable().compute_area(robot, grip_type)
+            reachable_table_area = get_range_intersection(table_area, reachable_area)
+            return reachable_table_area if reachable_table_area is not None else table_area
 
-        area = get_infinite_area()
+        area = get_unconstrained_area()
         predicate_calls = self._parse_predicates(predicates)
         predicate_map = self._get_predicate_map(predicate_calls)
 
-        for on_top_predicate in predicate_map.get("OnTop", []):
-            area = self._apply_on_top_area(
+        # Predicates that share the same call shape
+        simple_area_predicates = {
+            "OnTop": self._apply_on_top_area,
+            "Above": self._apply_above_area,
+            "Below": self._apply_under_area,
+            "Inside": self._apply_inside_area,
+            "LeftOf": partial(self._apply_side_area, LeftOf, "LeftOf"),
+            "RightOf": partial(self._apply_side_area, RightOf, "RightOf"),
+            "InFrontOf": partial(self._apply_side_area, InFrontOf, "InFrontOf"),
+            "Behind": partial(self._apply_side_area, Behind, "Behind"),
+        }
+        for predicate_name, apply_fn in simple_area_predicates.items():
+            for p in predicate_map.get(predicate_name, []):
+                area = apply_fn(area, p, table, obj1_urdf, placed_objects, env)
+
+        for next_to_predicate in predicate_map.get("NextTo", []):
+            # base reference: narrow to close to obj2 first, then pick a side
+            area = self._apply_nextto_area(
                 current_area=area,
-                predicate=on_top_predicate,
+                predicate=next_to_predicate,
                 table=table,
                 obj1_urdf=obj1_urdf,
                 placed_objects=placed_objects,
                 env=env,
             )
+            has_side = self._has_matching_side(
+                predicate_map, ("LeftOf", "RightOf", "InFrontOf", "Behind"), next_to_predicate.args[1]
+            )
+            if not has_side and not next_to_predicate.negated:
+                area = self._apply_on_random_side(
+                    current_area=area,
+                    predicate=next_to_predicate,
+                    table=table,
+                    obj1_urdf=obj1_urdf,
+                    placed_objects=placed_objects,
+                    env=env,
+                )
 
-        for above_predicate in predicate_map.get("Above", []):
-            area = self._apply_above_area(
+        for objectat_predicate in predicate_map.get("ObjectAt", []):
+            area = self._apply_objectat_area(
                 current_area=area,
-                predicate=above_predicate,
+                predicate=objectat_predicate,
                 table=table,
-                obj1_urdf=obj1_urdf,
                 placed_objects=placed_objects,
-                env=env,
             )
 
-        for under_predicate in predicate_map.get("Below", []):
-            area = self._apply_under_area(
-                current_area=area,
-                predicate=under_predicate,
-                table=table,
-                obj1_urdf=obj1_urdf,
-                placed_objects=placed_objects,
-                env=env,
-            )
-
-        for reachable_predicate in predicate_map.get("Reachable", []):
+        for reachable_predicate in predicate_map.get("IsReachable", []):
             area = self._apply_reachable_area(
                 current_area=area,
                 predicate=reachable_predicate,
@@ -1121,13 +1231,44 @@ class InitPredicateResolver(PredicateResolver):
             )
             break  # repetitive input
 
-        if area is None:
-            # Keep reset robust when predicate constraints do not overlap
-            # (common with new robot/workspace combinations).
-            return default_table_area
+        if area is None or area == get_unconstrained_area():
+            return OnTop().compute_area(obj1_urdf, table, env)
 
         return area
-    
+
+    @staticmethod
+    def _has_matching_side(predicate_map, side_names, obj2_name) -> bool:
+        """
+        Return True if NextTo is further constricted by a side predicate
+        (e.g. NextTo(obj1,X) + LeftOf(obj1,X)
+        """
+        return any(
+            len(p.args) == 2 and p.args[1] == obj2_name
+            for name in side_names
+            for p in predicate_map.get(name, [])
+        )
+
+    @staticmethod
+    def _resolve_reference_object(predicate: PredicateCall, predicate_name: str, table, placed_objects):
+        """
+        Return the already-placed reference object (predicate's 2nd argument) for an area-generating predicate.
+        Shared lookup used by all the _apply_*_area methods below
+        """
+        if len(predicate.args) != 2:
+            raise ValueError(f"{predicate_name} expects 2 arguments, got {predicate.args}")
+
+        obj2_name = predicate.args[1]
+
+        if obj2_name == "table":
+            return table
+
+        reference_object = placed_objects.get(obj2_name)
+        if not reference_object:
+            raise ValueError(
+                f"Cannot compute {predicate_name} area for '{predicate.args[0]}'. "
+                f"Reference object '{obj2_name}' has not been placed yet."
+            )
+        return reference_object
 
     def _apply_on_top_area(
             self, current_area: Area, predicate: PredicateCall, table, obj1_urdf: str, placed_objects, env=None
@@ -1136,22 +1277,8 @@ class InitPredicateResolver(PredicateResolver):
         Apply OnTop(obj1, obj2) as an area constraint
         The support object has to be already placed
         """
-        if len(predicate.args) != 2:
-            raise ValueError(f"OnTop expects 2 arguments, got {predicate.args}")
-
-        obj1_name, obj2_name = predicate.args
-
-        if obj2_name == "table":
-            support_object = table
-        else:
-            support_object = placed_objects.get(obj2_name)
-            if not support_object:
-                raise ValueError(
-                    f"Cannot compute OnTop area for '{predicate.args[0]}'. "
-                    f"Supporting object '{obj2_name}' has not been placed yet."
-                )
-        
-        on_top_area = OnTop().compute_area(obj1_urdf, support_object, env)
+        support_object = self._resolve_reference_object(predicate, "OnTop", table, placed_objects)
+        on_top_area = OnTop().compute_area(obj1_urdf, support_object, env, neg=predicate.negated)
         return get_range_intersection(current_area, on_top_area)
 
     def _apply_above_area(
@@ -1161,22 +1288,8 @@ class InitPredicateResolver(PredicateResolver):
         Apply Above(obj1, obj2) as an area constraint
         The support object has to be already placed
         """
-        if len(predicate.args) != 2:
-            raise ValueError(f"Above expects 2 arguments, got {predicate.args}")
-
-        obj1_name, obj2_name = predicate.args
-
-        if obj2_name == "table":
-            support_object = table
-        else:
-            support_object = placed_objects.get(obj2_name)
-            if not support_object:
-                raise ValueError(
-                    f"Cannot compute Above area for '{predicate.args[0]}'. "
-                    f"Supporting object '{obj2_name}' has not been placed yet."
-                )
-
-        above_area = Above().compute_area(obj1_urdf, support_object, env)
+        support_object = self._resolve_reference_object(predicate, "Above", table, placed_objects)
+        above_area = Above().compute_area(obj1_urdf, support_object, env, neg=predicate.negated)
         if above_area is None:
             return None
 
@@ -1189,37 +1302,89 @@ class InitPredicateResolver(PredicateResolver):
         Apply Below(obj1, obj2) as an area constraint
         The reference object has to be already placed
         """
-        if len(predicate.args) != 2:
-            raise ValueError(f"Below expects 2 arguments, got {predicate.args}")
-
-        obj1_name, obj2_name = predicate.args
-
-        if obj2_name == "table":
-            reference_object = table
-        else:
-            reference_object = placed_objects.get(obj2_name)
-            if not reference_object:
-                raise ValueError(
-                    f"Cannot compute Below area for '{predicate.args[0]}'. "
-                    f"Reference object '{obj2_name}' has not been placed yet."
-                )
-
-        under_area = Below().compute_area(obj1_urdf, reference_object, env)
+        reference_object = self._resolve_reference_object(predicate, "Below", table, placed_objects)
+        under_area = Below().compute_area(obj1_urdf, reference_object, env, neg=predicate.negated)
         if under_area is None:
             return None
 
         return get_range_intersection(current_area, under_area)
 
+    def _apply_side_area(
+            self, predicate_cls, predicate_name: str, current_area: Area, predicate: PredicateCall,
+            table, obj1_urdf: str, placed_objects, env=None
+            ) -> Area | None:
+        """
+        Shared logic for LeftOf/RightOf/InFrontOf/Behind/NextTo area constraints
+        """
+        reference_object = self._resolve_reference_object(predicate, predicate_name, table, placed_objects)
+        side_area = predicate_cls().compute_area(obj1_urdf, reference_object, env, neg=predicate.negated)
+        if side_area is None:
+            return None
+
+        return get_range_intersection(current_area, side_area)
+
+    def _apply_on_random_side(
+            self, current_area: Area, predicate: PredicateCall, table, obj1_urdf: str, placed_objects, env=None
+            ) -> Area | None:
+        """
+        Choose a random side (Left/Right/InFront/Behind) to avoid collision of obj1 and obj2
+        """
+        side_predicate = random.choice([LeftOf, RightOf, InFrontOf, Behind])
+        side_name = side_predicate.__name__
+        return self._apply_side_area(side_predicate, side_name, current_area, predicate, table, obj1_urdf, placed_objects, env)
+
+    def _apply_nextto_area(
+            self, current_area: Area, predicate: PredicateCall, table, obj1_urdf: str, placed_objects, env=None
+            ) -> Area | None:
+        """
+        Apply NextTo(obj1, obj2) as an area constraint (base reference, narrow
+        to close to obj2 before optionally picking a side with _apply_on_random_side)
+        """
+        reference_object = self._resolve_reference_object(predicate, "NextTo", table, placed_objects)
+        nextto_area = NextTo().compute_area(obj1_urdf, reference_object, env, neg=predicate.negated)
+        if nextto_area is None:
+            return None
+
+        return get_range_intersection(current_area, nextto_area)
+
+    def _apply_inside_area(
+            self, current_area: Area, predicate: PredicateCall, table, obj1_urdf: str, placed_objects, env=None
+            ) -> Area | None:
+        """
+        Apply Inside(obj1, obj2) as an area constraint
+        The reference object has to be already placed
+        """
+        reference_object = self._resolve_reference_object(predicate, "Inside", table, placed_objects)
+        inside_area = Inside().compute_area(obj1_urdf, reference_object, env, neg=predicate.negated)
+        if inside_area is None:
+            return None
+
+        return get_range_intersection(current_area, inside_area)
+
+    def _apply_objectat_area(
+            self, current_area: Area, predicate: PredicateCall, table, placed_objects
+            ) -> Area | None:
+        """
+        Apply ObjectAt(obj1, obj2) as an area constraint
+        The reference object has to be already placed
+        """
+        reference_object = self._resolve_reference_object(predicate, "ObjectAt", table, placed_objects)
+        objectat_area = ObjectAt().compute_area(reference_object, neg=predicate.negated)
+        if objectat_area is None:
+            return None
+
+        return get_range_intersection(current_area, objectat_area)
+
     def _apply_reachable_area(
         self, current_area: Area, predicate: PredicateCall, robot, grip_type: str | None = None
         ) -> Area | None:
         """
-        Apply Reachable(obj) as an area constraint
+        Apply IsReachable(obj) as an area constraint
         """
         if len(predicate.args) != 1:
-            raise ValueError(f"Reachable expects 1 argument, got {predicate.args}")
+            raise ValueError(f"IsReachable expects 1 argument, got {predicate.args}")
 
-        reachable_area = IsReachable().compute_area(robot, grip_type)
+        reachable_area = IsReachable().compute_area(robot, grip_type, neg=predicate.negated)
         final_area = get_range_intersection(current_area, reachable_area)
         return final_area
     
@@ -1259,15 +1424,19 @@ class InitPredicateResolver(PredicateResolver):
             for obj_name in object_names
         }
 
-        for predicate in predicate_map.get("OnTop", []):
-            upper_obj = predicate.args[0]
-            support_obj = predicate.args[1]
+        # 2nd arg is always the reference/support object and must be placed
+        # first for every area predicate
+        for predicate_name in ("OnTop", "Above", "Below", "LeftOf", "RightOf", "InFrontOf", "Behind", "NextTo",
+                               "Inside", "ObjectAt"):
+            for predicate in predicate_map.get(predicate_name, []):
+                dependent_obj = predicate.args[0]
+                reference_obj = predicate.args[1]
 
-            if upper_obj not in object_names:
-                continue
+                if dependent_obj not in object_names:
+                    continue
 
-            if support_obj in object_names:
-                dependencies[upper_obj].add(support_obj)
+                if reference_obj in object_names:
+                    dependencies[dependent_obj].add(reference_obj)
 
         return self._topological_sort_records(
             records_by_name=records_by_name,

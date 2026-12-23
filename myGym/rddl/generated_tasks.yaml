@@ -1,0 +1,1974 @@
+metadata:
+  generated_at: '2026-08-12T13:33:28'
+  domain: testing_utils
+  method: one-shot
+  detail: detailed
+  seed: null
+  sequence_lengths:
+  - 2
+  - 3
+  - 4
+  - 5
+  n_repeats: 10
+  n_samples: null
+  total_tasks: 40
+tasks:
+  2:
+  - action_list:
+    - Approach
+    - Grasp
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_1
+        object: entity_Banana_3
+      predicates:
+      - GripperAt(entity_TiagoGripper_1, entity_Banana_3) -> True
+      - GripperOpen(entity_TiagoGripper_1) -> True
+      - IsReachable(entity_TiagoGripper_1, entity_Banana_3) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_1
+        object: entity_Banana_3
+      predicates:
+      - GripperAt(entity_TiagoGripper_1, entity_Banana_3) -> True
+      - GripperOpen(entity_TiagoGripper_1) -> False
+      - IsHolding(entity_TiagoGripper_1, entity_Banana_3) -> True
+      - IsReachable(entity_TiagoGripper_1, entity_Banana_3) -> True
+    all_objects:
+      entity_TiagoGripper_1: TiagoGripper
+      entity_Banana_3: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_1, entity_Banana_3) -> False
+    - GripperOpen(entity_TiagoGripper_1) -> True
+    - IsReachable(entity_TiagoGripper_1, entity_Banana_3) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_1, entity_Banana_3) -> True
+    - GripperOpen(entity_TiagoGripper_1) -> False
+    - IsHolding(entity_TiagoGripper_1, entity_Banana_3) -> True
+    - IsReachable(entity_TiagoGripper_1, entity_Banana_3) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_21
+        object: entity_Banana_23
+      predicates:
+      - GripperAt(entity_TiagoGripper_21, entity_Banana_23) -> True
+      - GripperOpen(entity_TiagoGripper_21) -> True
+      - IsReachable(entity_TiagoGripper_21, entity_Banana_23) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_21
+        object: entity_Banana_23
+      predicates:
+      - GripperAt(entity_TiagoGripper_21, entity_Banana_23) -> False
+      - GripperOpen(entity_TiagoGripper_21) -> True
+      - IsReachable(entity_TiagoGripper_21, entity_Banana_23) -> True
+    all_objects:
+      entity_TiagoGripper_21: TiagoGripper
+      entity_Banana_23: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_21, entity_Banana_23) -> False
+    - GripperOpen(entity_TiagoGripper_21) -> True
+    - IsReachable(entity_TiagoGripper_21, entity_Banana_23) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_21, entity_Banana_23) -> False
+    - GripperOpen(entity_TiagoGripper_21) -> True
+    - IsReachable(entity_TiagoGripper_21, entity_Banana_23) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_34
+        object: entity_Apple_36
+      predicates:
+      - GripperAt(entity_TiagoGripper_34, entity_Apple_36) -> True
+      - GripperOpen(entity_TiagoGripper_34) -> True
+      - IsReachable(entity_TiagoGripper_34, entity_Apple_36) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_34
+        object: entity_Apple_36
+      predicates:
+      - GripperAt(entity_TiagoGripper_34, entity_Apple_36) -> False
+      - GripperOpen(entity_TiagoGripper_34) -> True
+      - IsReachable(entity_TiagoGripper_34, entity_Apple_36) -> True
+    all_objects:
+      entity_TiagoGripper_34: TiagoGripper
+      entity_Apple_36: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_34, entity_Apple_36) -> False
+    - GripperOpen(entity_TiagoGripper_34) -> True
+    - IsReachable(entity_TiagoGripper_34, entity_Apple_36) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_34, entity_Apple_36) -> False
+    - GripperOpen(entity_TiagoGripper_34) -> True
+    - IsReachable(entity_TiagoGripper_34, entity_Apple_36) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_47
+        object: entity_Banana_49
+      predicates:
+      - GripperAt(entity_TiagoGripper_47, entity_Banana_49) -> True
+      - GripperOpen(entity_TiagoGripper_47) -> True
+      - IsReachable(entity_TiagoGripper_47, entity_Banana_49) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_47
+        object: entity_Banana_49
+      predicates:
+      - GripperAt(entity_TiagoGripper_47, entity_Banana_49) -> False
+      - GripperOpen(entity_TiagoGripper_47) -> True
+      - IsReachable(entity_TiagoGripper_47, entity_Banana_49) -> True
+    all_objects:
+      entity_TiagoGripper_47: TiagoGripper
+      entity_Banana_49: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_47, entity_Banana_49) -> False
+    - GripperOpen(entity_TiagoGripper_47) -> True
+    - IsReachable(entity_TiagoGripper_47, entity_Banana_49) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_47, entity_Banana_49) -> False
+    - GripperOpen(entity_TiagoGripper_47) -> True
+    - IsReachable(entity_TiagoGripper_47, entity_Banana_49) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_60
+        object: entity_Banana_62
+      predicates:
+      - GripperAt(entity_TiagoGripper_60, entity_Banana_62) -> True
+      - GripperOpen(entity_TiagoGripper_60) -> True
+      - IsReachable(entity_TiagoGripper_60, entity_Banana_62) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_60
+        object: entity_Banana_62
+      predicates:
+      - GripperAt(entity_TiagoGripper_60, entity_Banana_62) -> True
+      - GripperOpen(entity_TiagoGripper_60) -> False
+      - IsHolding(entity_TiagoGripper_60, entity_Banana_62) -> True
+      - IsReachable(entity_TiagoGripper_60, entity_Banana_62) -> True
+    all_objects:
+      entity_TiagoGripper_60: TiagoGripper
+      entity_Banana_62: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_60, entity_Banana_62) -> False
+    - GripperOpen(entity_TiagoGripper_60) -> True
+    - IsReachable(entity_TiagoGripper_60, entity_Banana_62) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_60, entity_Banana_62) -> True
+    - GripperOpen(entity_TiagoGripper_60) -> False
+    - IsHolding(entity_TiagoGripper_60, entity_Banana_62) -> True
+    - IsReachable(entity_TiagoGripper_60, entity_Banana_62) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_73
+        object: entity_Banana_75
+      predicates:
+      - GripperAt(entity_TiagoGripper_73, entity_Banana_75) -> True
+      - GripperOpen(entity_TiagoGripper_73) -> True
+      - IsReachable(entity_TiagoGripper_73, entity_Banana_75) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_73
+        object: entity_Banana_75
+      predicates:
+      - GripperAt(entity_TiagoGripper_73, entity_Banana_75) -> False
+      - GripperOpen(entity_TiagoGripper_73) -> True
+      - IsReachable(entity_TiagoGripper_73, entity_Banana_75) -> True
+    all_objects:
+      entity_TiagoGripper_73: TiagoGripper
+      entity_Banana_75: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_73, entity_Banana_75) -> False
+    - GripperOpen(entity_TiagoGripper_73) -> True
+    - IsReachable(entity_TiagoGripper_73, entity_Banana_75) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_73, entity_Banana_75) -> False
+    - GripperOpen(entity_TiagoGripper_73) -> True
+    - IsReachable(entity_TiagoGripper_73, entity_Banana_75) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_86
+        object: entity_Apple_88
+      predicates:
+      - GripperAt(entity_TiagoGripper_86, entity_Apple_88) -> True
+      - GripperOpen(entity_TiagoGripper_86) -> True
+      - IsReachable(entity_TiagoGripper_86, entity_Apple_88) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_86
+        object: entity_Apple_88
+      predicates:
+      - GripperAt(entity_TiagoGripper_86, entity_Apple_88) -> True
+      - GripperOpen(entity_TiagoGripper_86) -> False
+      - IsHolding(entity_TiagoGripper_86, entity_Apple_88) -> True
+      - IsReachable(entity_TiagoGripper_86, entity_Apple_88) -> True
+    all_objects:
+      entity_TiagoGripper_86: TiagoGripper
+      entity_Apple_88: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_86, entity_Apple_88) -> False
+    - GripperOpen(entity_TiagoGripper_86) -> True
+    - IsReachable(entity_TiagoGripper_86, entity_Apple_88) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_86, entity_Apple_88) -> True
+    - GripperOpen(entity_TiagoGripper_86) -> False
+    - IsHolding(entity_TiagoGripper_86, entity_Apple_88) -> True
+    - IsReachable(entity_TiagoGripper_86, entity_Apple_88) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_99
+        object: entity_Apple_101
+      predicates:
+      - GripperAt(entity_TiagoGripper_99, entity_Apple_101) -> True
+      - GripperOpen(entity_TiagoGripper_99) -> True
+      - IsReachable(entity_TiagoGripper_99, entity_Apple_101) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_99
+        object: entity_Apple_101
+      predicates:
+      - GripperAt(entity_TiagoGripper_99, entity_Apple_101) -> False
+      - GripperOpen(entity_TiagoGripper_99) -> True
+      - IsReachable(entity_TiagoGripper_99, entity_Apple_101) -> True
+    all_objects:
+      entity_TiagoGripper_99: TiagoGripper
+      entity_Apple_101: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_99, entity_Apple_101) -> False
+    - GripperOpen(entity_TiagoGripper_99) -> True
+    - IsReachable(entity_TiagoGripper_99, entity_Apple_101) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_99, entity_Apple_101) -> False
+    - GripperOpen(entity_TiagoGripper_99) -> True
+    - IsReachable(entity_TiagoGripper_99, entity_Apple_101) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_117
+        object: entity_Banana_119
+      predicates:
+      - GripperAt(entity_TiagoGripper_117, entity_Banana_119) -> True
+      - GripperOpen(entity_TiagoGripper_117) -> True
+      - IsReachable(entity_TiagoGripper_117, entity_Banana_119) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_117
+        object: entity_Banana_119
+      predicates:
+      - GripperAt(entity_TiagoGripper_117, entity_Banana_119) -> False
+      - GripperOpen(entity_TiagoGripper_117) -> True
+      - IsReachable(entity_TiagoGripper_117, entity_Banana_119) -> True
+    all_objects:
+      entity_TiagoGripper_117: TiagoGripper
+      entity_Banana_119: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_117, entity_Banana_119) -> False
+    - GripperOpen(entity_TiagoGripper_117) -> True
+    - IsReachable(entity_TiagoGripper_117, entity_Banana_119) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_117, entity_Banana_119) -> False
+    - GripperOpen(entity_TiagoGripper_117) -> True
+    - IsReachable(entity_TiagoGripper_117, entity_Banana_119) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_134
+        object: entity_Apple_136
+      predicates:
+      - GripperAt(entity_TiagoGripper_134, entity_Apple_136) -> True
+      - GripperOpen(entity_TiagoGripper_134) -> True
+      - IsReachable(entity_TiagoGripper_134, entity_Apple_136) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_134
+        object: entity_Apple_136
+      predicates:
+      - GripperAt(entity_TiagoGripper_134, entity_Apple_136) -> False
+      - GripperOpen(entity_TiagoGripper_134) -> True
+      - IsReachable(entity_TiagoGripper_134, entity_Apple_136) -> True
+    all_objects:
+      entity_TiagoGripper_134: TiagoGripper
+      entity_Apple_136: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_134, entity_Apple_136) -> False
+    - GripperOpen(entity_TiagoGripper_134) -> True
+    - IsReachable(entity_TiagoGripper_134, entity_Apple_136) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_134, entity_Apple_136) -> False
+    - GripperOpen(entity_TiagoGripper_134) -> True
+    - IsReachable(entity_TiagoGripper_134, entity_Apple_136) -> True
+  3:
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_149
+        object: entity_Tuna_Can_151
+      predicates:
+      - GripperAt(entity_TiagoGripper_149, entity_Tuna_Can_151) -> True
+      - GripperOpen(entity_TiagoGripper_149) -> True
+      - IsReachable(entity_TiagoGripper_149, entity_Tuna_Can_151) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_149
+        object: entity_Tuna_Can_151
+      predicates:
+      - GripperAt(entity_TiagoGripper_149, entity_Tuna_Can_151) -> False
+      - GripperOpen(entity_TiagoGripper_149) -> True
+      - IsReachable(entity_TiagoGripper_149, entity_Tuna_Can_151) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_149
+        object: entity_Tuna_Can_151
+      predicates:
+      - GripperAt(entity_TiagoGripper_149, entity_Tuna_Can_151) -> True
+      - GripperOpen(entity_TiagoGripper_149) -> True
+      - IsReachable(entity_TiagoGripper_149, entity_Tuna_Can_151) -> True
+    all_objects:
+      entity_TiagoGripper_149: TiagoGripper
+      entity_Tuna_Can_151: Tuna_Can
+    initial_state:
+    - GripperAt(entity_TiagoGripper_149, entity_Tuna_Can_151) -> False
+    - GripperOpen(entity_TiagoGripper_149) -> True
+    - IsReachable(entity_TiagoGripper_149, entity_Tuna_Can_151) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_149, entity_Tuna_Can_151) -> True
+    - GripperOpen(entity_TiagoGripper_149) -> True
+    - IsReachable(entity_TiagoGripper_149, entity_Tuna_Can_151) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_173
+        object: entity_Tuna_Can_175
+      predicates:
+      - GripperAt(entity_TiagoGripper_173, entity_Tuna_Can_175) -> True
+      - GripperOpen(entity_TiagoGripper_173) -> True
+      - IsReachable(entity_TiagoGripper_173, entity_Tuna_Can_175) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_173
+        object: entity_Tuna_Can_175
+      predicates:
+      - GripperAt(entity_TiagoGripper_173, entity_Tuna_Can_175) -> False
+      - GripperOpen(entity_TiagoGripper_173) -> True
+      - IsReachable(entity_TiagoGripper_173, entity_Tuna_Can_175) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_173
+        object: entity_Tuna_Can_175
+      predicates:
+      - GripperAt(entity_TiagoGripper_173, entity_Tuna_Can_175) -> True
+      - GripperOpen(entity_TiagoGripper_173) -> True
+      - IsReachable(entity_TiagoGripper_173, entity_Tuna_Can_175) -> True
+    all_objects:
+      entity_TiagoGripper_173: TiagoGripper
+      entity_Tuna_Can_175: Tuna_Can
+    initial_state:
+    - GripperAt(entity_TiagoGripper_173, entity_Tuna_Can_175) -> False
+    - GripperOpen(entity_TiagoGripper_173) -> True
+    - IsReachable(entity_TiagoGripper_173, entity_Tuna_Can_175) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_173, entity_Tuna_Can_175) -> True
+    - GripperOpen(entity_TiagoGripper_173) -> True
+    - IsReachable(entity_TiagoGripper_173, entity_Tuna_Can_175) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Move
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_190
+        object: entity_Kostka_192
+      predicates:
+      - GripperAt(entity_TiagoGripper_190, entity_Kostka_192) -> True
+      - GripperOpen(entity_TiagoGripper_190) -> True
+      - IsReachable(entity_TiagoGripper_190, entity_Kostka_192) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_190
+        object: entity_Kostka_192
+      predicates:
+      - GripperAt(entity_TiagoGripper_190, entity_Kostka_192) -> True
+      - GripperOpen(entity_TiagoGripper_190) -> False
+      - IsHolding(entity_TiagoGripper_190, entity_Kostka_192) -> True
+      - IsReachable(entity_TiagoGripper_190, entity_Kostka_192) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_190
+        object: entity_Kostka_192
+        location: entity_Kostka_205
+      predicates:
+      - GripperAt(entity_TiagoGripper_190, entity_Kostka_192) -> True
+      - GripperOpen(entity_TiagoGripper_190) -> False
+      - IsHolding(entity_TiagoGripper_190, entity_Kostka_192) -> True
+      - IsReachable(entity_TiagoGripper_190, entity_Kostka_192) -> True
+      - IsReachable(entity_TiagoGripper_190, entity_Kostka_205) -> True
+      - ObjectAt(entity_Kostka_192, entity_Kostka_205) -> True
+    all_objects:
+      entity_TiagoGripper_190: TiagoGripper
+      entity_Kostka_192: Kostka
+      entity_Kostka_205: Kostka
+    initial_state:
+    - GripperAt(entity_TiagoGripper_190, entity_Kostka_192) -> False
+    - GripperOpen(entity_TiagoGripper_190) -> True
+    - IsReachable(entity_TiagoGripper_190, entity_Kostka_192) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_190, entity_Kostka_192) -> True
+    - GripperOpen(entity_TiagoGripper_190) -> False
+    - IsHolding(entity_TiagoGripper_190, entity_Kostka_192) -> True
+    - IsReachable(entity_TiagoGripper_190, entity_Kostka_192) -> True
+    - IsReachable(entity_TiagoGripper_190, entity_Kostka_205) -> True
+    - ObjectAt(entity_Kostka_192, entity_Kostka_205) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_212
+        object: entity_Kostka_214
+      predicates:
+      - GripperAt(entity_TiagoGripper_212, entity_Kostka_214) -> True
+      - GripperOpen(entity_TiagoGripper_212) -> True
+      - IsReachable(entity_TiagoGripper_212, entity_Kostka_214) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_212
+        object: entity_Kostka_214
+      predicates:
+      - GripperAt(entity_TiagoGripper_212, entity_Kostka_214) -> False
+      - GripperOpen(entity_TiagoGripper_212) -> True
+      - IsReachable(entity_TiagoGripper_212, entity_Kostka_214) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_212
+        object: entity_Kostka_214
+      predicates:
+      - GripperAt(entity_TiagoGripper_212, entity_Kostka_214) -> True
+      - GripperOpen(entity_TiagoGripper_212) -> True
+      - IsReachable(entity_TiagoGripper_212, entity_Kostka_214) -> True
+    all_objects:
+      entity_TiagoGripper_212: TiagoGripper
+      entity_Kostka_214: Kostka
+    initial_state:
+    - GripperAt(entity_TiagoGripper_212, entity_Kostka_214) -> False
+    - GripperOpen(entity_TiagoGripper_212) -> True
+    - IsReachable(entity_TiagoGripper_212, entity_Kostka_214) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_212, entity_Kostka_214) -> True
+    - GripperOpen(entity_TiagoGripper_212) -> True
+    - IsReachable(entity_TiagoGripper_212, entity_Kostka_214) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_245
+        object: entity_Tuna_Can_247
+      predicates:
+      - GripperAt(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+      - GripperOpen(entity_TiagoGripper_245) -> True
+      - IsReachable(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_245
+        object: entity_Tuna_Can_247
+      predicates:
+      - GripperAt(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+      - GripperOpen(entity_TiagoGripper_245) -> False
+      - IsHolding(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+      - IsReachable(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_245
+        object: entity_Tuna_Can_247
+      predicates:
+      - GripperAt(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+      - GripperOpen(entity_TiagoGripper_245) -> True
+      - IsHolding(entity_TiagoGripper_245, entity_Tuna_Can_247) -> False
+      - IsReachable(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+    all_objects:
+      entity_TiagoGripper_245: TiagoGripper
+      entity_Tuna_Can_247: Tuna_Can
+    initial_state:
+    - GripperAt(entity_TiagoGripper_245, entity_Tuna_Can_247) -> False
+    - GripperOpen(entity_TiagoGripper_245) -> True
+    - IsReachable(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+    - GripperOpen(entity_TiagoGripper_245) -> True
+    - IsHolding(entity_TiagoGripper_245, entity_Tuna_Can_247) -> False
+    - IsReachable(entity_TiagoGripper_245, entity_Tuna_Can_247) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_266
+        object: entity_Kostka_268
+      predicates:
+      - GripperAt(entity_TiagoGripper_266, entity_Kostka_268) -> True
+      - GripperOpen(entity_TiagoGripper_266) -> True
+      - IsReachable(entity_TiagoGripper_266, entity_Kostka_268) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_266
+        object: entity_Kostka_268
+      predicates:
+      - GripperAt(entity_TiagoGripper_266, entity_Kostka_268) -> True
+      - GripperOpen(entity_TiagoGripper_266) -> False
+      - IsHolding(entity_TiagoGripper_266, entity_Kostka_268) -> True
+      - IsReachable(entity_TiagoGripper_266, entity_Kostka_268) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_266
+        object: entity_Kostka_268
+      predicates:
+      - GripperAt(entity_TiagoGripper_266, entity_Kostka_268) -> True
+      - GripperOpen(entity_TiagoGripper_266) -> True
+      - IsHolding(entity_TiagoGripper_266, entity_Kostka_268) -> False
+      - IsReachable(entity_TiagoGripper_266, entity_Kostka_268) -> True
+    all_objects:
+      entity_TiagoGripper_266: TiagoGripper
+      entity_Kostka_268: Kostka
+    initial_state:
+    - GripperAt(entity_TiagoGripper_266, entity_Kostka_268) -> False
+    - GripperOpen(entity_TiagoGripper_266) -> True
+    - IsReachable(entity_TiagoGripper_266, entity_Kostka_268) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_266, entity_Kostka_268) -> True
+    - GripperOpen(entity_TiagoGripper_266) -> True
+    - IsHolding(entity_TiagoGripper_266, entity_Kostka_268) -> False
+    - IsReachable(entity_TiagoGripper_266, entity_Kostka_268) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_293
+        object: entity_Tuna_Can_295
+      predicates:
+      - GripperAt(entity_TiagoGripper_293, entity_Tuna_Can_295) -> True
+      - GripperOpen(entity_TiagoGripper_293) -> True
+      - IsReachable(entity_TiagoGripper_293, entity_Tuna_Can_295) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_293
+        object: entity_Tuna_Can_295
+      predicates:
+      - GripperAt(entity_TiagoGripper_293, entity_Tuna_Can_295) -> False
+      - GripperOpen(entity_TiagoGripper_293) -> True
+      - IsReachable(entity_TiagoGripper_293, entity_Tuna_Can_295) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_293
+        object: entity_Tuna_Can_295
+      predicates:
+      - GripperAt(entity_TiagoGripper_293, entity_Tuna_Can_295) -> True
+      - GripperOpen(entity_TiagoGripper_293) -> True
+      - IsReachable(entity_TiagoGripper_293, entity_Tuna_Can_295) -> True
+    all_objects:
+      entity_TiagoGripper_293: TiagoGripper
+      entity_Tuna_Can_295: Tuna_Can
+    initial_state:
+    - GripperAt(entity_TiagoGripper_293, entity_Tuna_Can_295) -> False
+    - GripperOpen(entity_TiagoGripper_293) -> True
+    - IsReachable(entity_TiagoGripper_293, entity_Tuna_Can_295) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_293, entity_Tuna_Can_295) -> True
+    - GripperOpen(entity_TiagoGripper_293) -> True
+    - IsReachable(entity_TiagoGripper_293, entity_Tuna_Can_295) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_317
+        object: entity_Banana_319
+      predicates:
+      - GripperAt(entity_TiagoGripper_317, entity_Banana_319) -> True
+      - GripperOpen(entity_TiagoGripper_317) -> True
+      - IsReachable(entity_TiagoGripper_317, entity_Banana_319) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_317
+        object: entity_Banana_319
+      predicates:
+      - GripperAt(entity_TiagoGripper_317, entity_Banana_319) -> False
+      - GripperOpen(entity_TiagoGripper_317) -> True
+      - IsReachable(entity_TiagoGripper_317, entity_Banana_319) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_317
+        object: entity_Banana_319
+      predicates:
+      - GripperAt(entity_TiagoGripper_317, entity_Banana_319) -> True
+      - GripperOpen(entity_TiagoGripper_317) -> True
+      - IsReachable(entity_TiagoGripper_317, entity_Banana_319) -> True
+    all_objects:
+      entity_TiagoGripper_317: TiagoGripper
+      entity_Banana_319: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_317, entity_Banana_319) -> False
+    - GripperOpen(entity_TiagoGripper_317) -> True
+    - IsReachable(entity_TiagoGripper_317, entity_Banana_319) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_317, entity_Banana_319) -> True
+    - GripperOpen(entity_TiagoGripper_317) -> True
+    - IsReachable(entity_TiagoGripper_317, entity_Banana_319) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_341
+        object: entity_Apple_343
+      predicates:
+      - GripperAt(entity_TiagoGripper_341, entity_Apple_343) -> True
+      - GripperOpen(entity_TiagoGripper_341) -> True
+      - IsReachable(entity_TiagoGripper_341, entity_Apple_343) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_341
+        object: entity_Apple_343
+      predicates:
+      - GripperAt(entity_TiagoGripper_341, entity_Apple_343) -> True
+      - GripperOpen(entity_TiagoGripper_341) -> False
+      - IsHolding(entity_TiagoGripper_341, entity_Apple_343) -> True
+      - IsReachable(entity_TiagoGripper_341, entity_Apple_343) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_341
+        object: entity_Apple_343
+      predicates:
+      - GripperAt(entity_TiagoGripper_341, entity_Apple_343) -> True
+      - GripperOpen(entity_TiagoGripper_341) -> True
+      - IsHolding(entity_TiagoGripper_341, entity_Apple_343) -> False
+      - IsReachable(entity_TiagoGripper_341, entity_Apple_343) -> True
+    all_objects:
+      entity_TiagoGripper_341: TiagoGripper
+      entity_Apple_343: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_341, entity_Apple_343) -> False
+    - GripperOpen(entity_TiagoGripper_341) -> True
+    - IsReachable(entity_TiagoGripper_341, entity_Apple_343) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_341, entity_Apple_343) -> True
+    - GripperOpen(entity_TiagoGripper_341) -> True
+    - IsHolding(entity_TiagoGripper_341, entity_Apple_343) -> False
+    - IsReachable(entity_TiagoGripper_341, entity_Apple_343) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_369
+        object: entity_Kostka_371
+      predicates:
+      - GripperAt(entity_TiagoGripper_369, entity_Kostka_371) -> True
+      - GripperOpen(entity_TiagoGripper_369) -> True
+      - IsReachable(entity_TiagoGripper_369, entity_Kostka_371) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_369
+        object: entity_Kostka_371
+      predicates:
+      - GripperAt(entity_TiagoGripper_369, entity_Kostka_371) -> True
+      - GripperOpen(entity_TiagoGripper_369) -> False
+      - IsHolding(entity_TiagoGripper_369, entity_Kostka_371) -> True
+      - IsReachable(entity_TiagoGripper_369, entity_Kostka_371) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_369
+        object: entity_Kostka_371
+      predicates:
+      - GripperAt(entity_TiagoGripper_369, entity_Kostka_371) -> True
+      - GripperOpen(entity_TiagoGripper_369) -> True
+      - IsHolding(entity_TiagoGripper_369, entity_Kostka_371) -> False
+      - IsReachable(entity_TiagoGripper_369, entity_Kostka_371) -> True
+    all_objects:
+      entity_TiagoGripper_369: TiagoGripper
+      entity_Kostka_371: Kostka
+    initial_state:
+    - GripperAt(entity_TiagoGripper_369, entity_Kostka_371) -> False
+    - GripperOpen(entity_TiagoGripper_369) -> True
+    - IsReachable(entity_TiagoGripper_369, entity_Kostka_371) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_369, entity_Kostka_371) -> True
+    - GripperOpen(entity_TiagoGripper_369) -> True
+    - IsHolding(entity_TiagoGripper_369, entity_Kostka_371) -> False
+    - IsReachable(entity_TiagoGripper_369, entity_Kostka_371) -> True
+  4:
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_388
+        object: entity_Tuna_Can_390
+      predicates:
+      - GripperAt(entity_TiagoGripper_388, entity_Tuna_Can_390) -> True
+      - GripperOpen(entity_TiagoGripper_388) -> True
+      - IsReachable(entity_TiagoGripper_388, entity_Tuna_Can_390) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_388
+        object: entity_Tuna_Can_390
+      predicates:
+      - GripperAt(entity_TiagoGripper_388, entity_Tuna_Can_390) -> False
+      - GripperOpen(entity_TiagoGripper_388) -> True
+      - IsReachable(entity_TiagoGripper_388, entity_Tuna_Can_390) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_388
+        object: entity_Tuna_Can_390
+      predicates:
+      - GripperAt(entity_TiagoGripper_388, entity_Tuna_Can_390) -> True
+      - GripperOpen(entity_TiagoGripper_388) -> True
+      - IsReachable(entity_TiagoGripper_388, entity_Tuna_Can_390) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_388
+        object: entity_Tuna_Can_390
+      predicates:
+      - GripperAt(entity_TiagoGripper_388, entity_Tuna_Can_390) -> False
+      - GripperOpen(entity_TiagoGripper_388) -> True
+      - IsReachable(entity_TiagoGripper_388, entity_Tuna_Can_390) -> True
+    all_objects:
+      entity_TiagoGripper_388: TiagoGripper
+      entity_Tuna_Can_390: Tuna_Can
+    initial_state:
+    - GripperAt(entity_TiagoGripper_388, entity_Tuna_Can_390) -> False
+    - GripperOpen(entity_TiagoGripper_388) -> True
+    - IsReachable(entity_TiagoGripper_388, entity_Tuna_Can_390) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_388, entity_Tuna_Can_390) -> False
+    - GripperOpen(entity_TiagoGripper_388) -> True
+    - IsReachable(entity_TiagoGripper_388, entity_Tuna_Can_390) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    - Grasp
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_421
+        object: entity_Banana_423
+      predicates:
+      - GripperAt(entity_TiagoGripper_421, entity_Banana_423) -> True
+      - GripperOpen(entity_TiagoGripper_421) -> True
+      - IsReachable(entity_TiagoGripper_421, entity_Banana_423) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_421
+        object: entity_Banana_423
+      predicates:
+      - GripperAt(entity_TiagoGripper_421, entity_Banana_423) -> False
+      - GripperOpen(entity_TiagoGripper_421) -> True
+      - IsReachable(entity_TiagoGripper_421, entity_Banana_423) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_421
+        object: entity_Banana_423
+      predicates:
+      - GripperAt(entity_TiagoGripper_421, entity_Banana_423) -> True
+      - GripperOpen(entity_TiagoGripper_421) -> True
+      - IsReachable(entity_TiagoGripper_421, entity_Banana_423) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_421
+        object: entity_Banana_423
+      predicates:
+      - GripperAt(entity_TiagoGripper_421, entity_Banana_423) -> True
+      - GripperOpen(entity_TiagoGripper_421) -> False
+      - IsHolding(entity_TiagoGripper_421, entity_Banana_423) -> True
+      - IsReachable(entity_TiagoGripper_421, entity_Banana_423) -> True
+    all_objects:
+      entity_TiagoGripper_421: TiagoGripper
+      entity_Banana_423: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_421, entity_Banana_423) -> False
+    - GripperOpen(entity_TiagoGripper_421) -> True
+    - IsReachable(entity_TiagoGripper_421, entity_Banana_423) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_421, entity_Banana_423) -> True
+    - GripperOpen(entity_TiagoGripper_421) -> False
+    - IsHolding(entity_TiagoGripper_421, entity_Banana_423) -> True
+    - IsReachable(entity_TiagoGripper_421, entity_Banana_423) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Move
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_442
+        object: entity_Banana_444
+      predicates:
+      - GripperAt(entity_TiagoGripper_442, entity_Banana_444) -> True
+      - GripperOpen(entity_TiagoGripper_442) -> True
+      - IsReachable(entity_TiagoGripper_442, entity_Banana_444) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_442
+        object: entity_Banana_444
+      predicates:
+      - GripperAt(entity_TiagoGripper_442, entity_Banana_444) -> True
+      - GripperOpen(entity_TiagoGripper_442) -> False
+      - IsHolding(entity_TiagoGripper_442, entity_Banana_444) -> True
+      - IsReachable(entity_TiagoGripper_442, entity_Banana_444) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_442
+        object: entity_Banana_444
+        location: entity_Apple_455
+      predicates:
+      - GripperAt(entity_TiagoGripper_442, entity_Banana_444) -> True
+      - GripperOpen(entity_TiagoGripper_442) -> False
+      - IsHolding(entity_TiagoGripper_442, entity_Banana_444) -> True
+      - IsReachable(entity_TiagoGripper_442, entity_Apple_455) -> True
+      - IsReachable(entity_TiagoGripper_442, entity_Banana_444) -> True
+      - ObjectAt(entity_Banana_444, entity_Apple_455) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_442
+        object: entity_Banana_444
+      predicates:
+      - GripperAt(entity_TiagoGripper_442, entity_Banana_444) -> True
+      - GripperOpen(entity_TiagoGripper_442) -> True
+      - IsHolding(entity_TiagoGripper_442, entity_Banana_444) -> False
+      - IsReachable(entity_TiagoGripper_442, entity_Apple_455) -> True
+      - IsReachable(entity_TiagoGripper_442, entity_Banana_444) -> True
+      - ObjectAt(entity_Banana_444, entity_Apple_455) -> True
+    all_objects:
+      entity_TiagoGripper_442: TiagoGripper
+      entity_Banana_444: Banana
+      entity_Apple_455: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_442, entity_Banana_444) -> False
+    - GripperOpen(entity_TiagoGripper_442) -> True
+    - IsReachable(entity_TiagoGripper_442, entity_Banana_444) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_442, entity_Banana_444) -> True
+    - GripperOpen(entity_TiagoGripper_442) -> True
+    - IsHolding(entity_TiagoGripper_442, entity_Banana_444) -> False
+    - IsReachable(entity_TiagoGripper_442, entity_Apple_455) -> True
+    - IsReachable(entity_TiagoGripper_442, entity_Banana_444) -> True
+    - ObjectAt(entity_Banana_444, entity_Apple_455) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Move
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_477
+        object: entity_Banana_479
+      predicates:
+      - GripperAt(entity_TiagoGripper_477, entity_Banana_479) -> True
+      - GripperOpen(entity_TiagoGripper_477) -> True
+      - IsReachable(entity_TiagoGripper_477, entity_Banana_479) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_477
+        object: entity_Banana_479
+      predicates:
+      - GripperAt(entity_TiagoGripper_477, entity_Banana_479) -> True
+      - GripperOpen(entity_TiagoGripper_477) -> False
+      - IsHolding(entity_TiagoGripper_477, entity_Banana_479) -> True
+      - IsReachable(entity_TiagoGripper_477, entity_Banana_479) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_477
+        object: entity_Banana_479
+        location: entity_Apple_500
+      predicates:
+      - GripperAt(entity_TiagoGripper_477, entity_Banana_479) -> True
+      - GripperOpen(entity_TiagoGripper_477) -> False
+      - IsHolding(entity_TiagoGripper_477, entity_Banana_479) -> True
+      - IsReachable(entity_TiagoGripper_477, entity_Apple_500) -> True
+      - IsReachable(entity_TiagoGripper_477, entity_Banana_479) -> True
+      - ObjectAt(entity_Banana_479, entity_Apple_500) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_477
+        object: entity_Banana_479
+      predicates:
+      - GripperAt(entity_TiagoGripper_477, entity_Banana_479) -> True
+      - GripperOpen(entity_TiagoGripper_477) -> True
+      - IsHolding(entity_TiagoGripper_477, entity_Banana_479) -> False
+      - IsReachable(entity_TiagoGripper_477, entity_Apple_500) -> True
+      - IsReachable(entity_TiagoGripper_477, entity_Banana_479) -> True
+      - ObjectAt(entity_Banana_479, entity_Apple_500) -> True
+    all_objects:
+      entity_TiagoGripper_477: TiagoGripper
+      entity_Banana_479: Banana
+      entity_Apple_500: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_477, entity_Banana_479) -> False
+    - GripperOpen(entity_TiagoGripper_477) -> True
+    - IsReachable(entity_TiagoGripper_477, entity_Banana_479) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_477, entity_Banana_479) -> True
+    - GripperOpen(entity_TiagoGripper_477) -> True
+    - IsHolding(entity_TiagoGripper_477, entity_Banana_479) -> False
+    - IsReachable(entity_TiagoGripper_477, entity_Apple_500) -> True
+    - IsReachable(entity_TiagoGripper_477, entity_Banana_479) -> True
+    - ObjectAt(entity_Banana_479, entity_Apple_500) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    - Grasp
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_513
+        object: entity_Banana_515
+      predicates:
+      - GripperAt(entity_TiagoGripper_513, entity_Banana_515) -> True
+      - GripperOpen(entity_TiagoGripper_513) -> True
+      - IsReachable(entity_TiagoGripper_513, entity_Banana_515) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_513
+        object: entity_Banana_515
+      predicates:
+      - GripperAt(entity_TiagoGripper_513, entity_Banana_515) -> False
+      - GripperOpen(entity_TiagoGripper_513) -> True
+      - IsReachable(entity_TiagoGripper_513, entity_Banana_515) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_513
+        object: entity_Banana_515
+      predicates:
+      - GripperAt(entity_TiagoGripper_513, entity_Banana_515) -> True
+      - GripperOpen(entity_TiagoGripper_513) -> True
+      - IsReachable(entity_TiagoGripper_513, entity_Banana_515) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_513
+        object: entity_Banana_515
+      predicates:
+      - GripperAt(entity_TiagoGripper_513, entity_Banana_515) -> True
+      - GripperOpen(entity_TiagoGripper_513) -> False
+      - IsHolding(entity_TiagoGripper_513, entity_Banana_515) -> True
+      - IsReachable(entity_TiagoGripper_513, entity_Banana_515) -> True
+    all_objects:
+      entity_TiagoGripper_513: TiagoGripper
+      entity_Banana_515: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_513, entity_Banana_515) -> False
+    - GripperOpen(entity_TiagoGripper_513) -> True
+    - IsReachable(entity_TiagoGripper_513, entity_Banana_515) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_513, entity_Banana_515) -> True
+    - GripperOpen(entity_TiagoGripper_513) -> False
+    - IsHolding(entity_TiagoGripper_513, entity_Banana_515) -> True
+    - IsReachable(entity_TiagoGripper_513, entity_Banana_515) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    - Grasp
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_548
+        object: entity_Kostka_550
+      predicates:
+      - GripperAt(entity_TiagoGripper_548, entity_Kostka_550) -> True
+      - GripperOpen(entity_TiagoGripper_548) -> True
+      - IsReachable(entity_TiagoGripper_548, entity_Kostka_550) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_548
+        object: entity_Kostka_550
+      predicates:
+      - GripperAt(entity_TiagoGripper_548, entity_Kostka_550) -> False
+      - GripperOpen(entity_TiagoGripper_548) -> True
+      - IsReachable(entity_TiagoGripper_548, entity_Kostka_550) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_548
+        object: entity_Kostka_550
+      predicates:
+      - GripperAt(entity_TiagoGripper_548, entity_Kostka_550) -> True
+      - GripperOpen(entity_TiagoGripper_548) -> True
+      - IsReachable(entity_TiagoGripper_548, entity_Kostka_550) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_548
+        object: entity_Kostka_550
+      predicates:
+      - GripperAt(entity_TiagoGripper_548, entity_Kostka_550) -> True
+      - GripperOpen(entity_TiagoGripper_548) -> False
+      - IsHolding(entity_TiagoGripper_548, entity_Kostka_550) -> True
+      - IsReachable(entity_TiagoGripper_548, entity_Kostka_550) -> True
+    all_objects:
+      entity_TiagoGripper_548: TiagoGripper
+      entity_Kostka_550: Kostka
+    initial_state:
+    - GripperAt(entity_TiagoGripper_548, entity_Kostka_550) -> False
+    - GripperOpen(entity_TiagoGripper_548) -> True
+    - IsReachable(entity_TiagoGripper_548, entity_Kostka_550) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_548, entity_Kostka_550) -> True
+    - GripperOpen(entity_TiagoGripper_548) -> False
+    - IsHolding(entity_TiagoGripper_548, entity_Kostka_550) -> True
+    - IsReachable(entity_TiagoGripper_548, entity_Kostka_550) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Move
+    - Move
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_582
+        object: entity_Apple_584
+      predicates:
+      - GripperAt(entity_TiagoGripper_582, entity_Apple_584) -> True
+      - GripperOpen(entity_TiagoGripper_582) -> True
+      - IsReachable(entity_TiagoGripper_582, entity_Apple_584) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_582
+        object: entity_Apple_584
+      predicates:
+      - GripperAt(entity_TiagoGripper_582, entity_Apple_584) -> True
+      - GripperOpen(entity_TiagoGripper_582) -> False
+      - IsHolding(entity_TiagoGripper_582, entity_Apple_584) -> True
+      - IsReachable(entity_TiagoGripper_582, entity_Apple_584) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_582
+        object: entity_Apple_584
+        location: entity_Banana_601
+      predicates:
+      - GripperAt(entity_TiagoGripper_582, entity_Apple_584) -> True
+      - GripperOpen(entity_TiagoGripper_582) -> False
+      - IsHolding(entity_TiagoGripper_582, entity_Apple_584) -> True
+      - IsReachable(entity_TiagoGripper_582, entity_Apple_584) -> True
+      - IsReachable(entity_TiagoGripper_582, entity_Banana_601) -> True
+      - ObjectAt(entity_Apple_584, entity_Banana_601) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_582
+        object: entity_Apple_584
+        location: entity_Banana_601
+      predicates:
+      - GripperAt(entity_TiagoGripper_582, entity_Apple_584) -> True
+      - GripperOpen(entity_TiagoGripper_582) -> False
+      - IsHolding(entity_TiagoGripper_582, entity_Apple_584) -> True
+      - IsReachable(entity_TiagoGripper_582, entity_Apple_584) -> True
+      - IsReachable(entity_TiagoGripper_582, entity_Banana_601) -> True
+      - ObjectAt(entity_Apple_584, entity_Banana_601) -> True
+    all_objects:
+      entity_TiagoGripper_582: TiagoGripper
+      entity_Apple_584: Apple
+      entity_Banana_601: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_582, entity_Apple_584) -> False
+    - GripperOpen(entity_TiagoGripper_582) -> True
+    - IsReachable(entity_TiagoGripper_582, entity_Apple_584) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_582, entity_Apple_584) -> True
+    - GripperOpen(entity_TiagoGripper_582) -> False
+    - IsHolding(entity_TiagoGripper_582, entity_Apple_584) -> True
+    - IsReachable(entity_TiagoGripper_582, entity_Apple_584) -> True
+    - IsReachable(entity_TiagoGripper_582, entity_Banana_601) -> True
+    - ObjectAt(entity_Apple_584, entity_Banana_601) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Drop
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_614
+        object: entity_Kostka_616
+      predicates:
+      - GripperAt(entity_TiagoGripper_614, entity_Kostka_616) -> True
+      - GripperOpen(entity_TiagoGripper_614) -> True
+      - IsReachable(entity_TiagoGripper_614, entity_Kostka_616) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_614
+        object: entity_Kostka_616
+      predicates:
+      - GripperAt(entity_TiagoGripper_614, entity_Kostka_616) -> True
+      - GripperOpen(entity_TiagoGripper_614) -> False
+      - IsHolding(entity_TiagoGripper_614, entity_Kostka_616) -> True
+      - IsReachable(entity_TiagoGripper_614, entity_Kostka_616) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_614
+        object: entity_Kostka_616
+      predicates:
+      - GripperAt(entity_TiagoGripper_614, entity_Kostka_616) -> True
+      - GripperOpen(entity_TiagoGripper_614) -> True
+      - IsHolding(entity_TiagoGripper_614, entity_Kostka_616) -> False
+      - IsReachable(entity_TiagoGripper_614, entity_Kostka_616) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_614
+        object: entity_Kostka_616
+      predicates:
+      - GripperAt(entity_TiagoGripper_614, entity_Kostka_616) -> False
+      - GripperOpen(entity_TiagoGripper_614) -> True
+      - IsHolding(entity_TiagoGripper_614, entity_Kostka_616) -> False
+      - IsReachable(entity_TiagoGripper_614, entity_Kostka_616) -> True
+    all_objects:
+      entity_TiagoGripper_614: TiagoGripper
+      entity_Kostka_616: Kostka
+    initial_state:
+    - GripperAt(entity_TiagoGripper_614, entity_Kostka_616) -> False
+    - GripperOpen(entity_TiagoGripper_614) -> True
+    - IsReachable(entity_TiagoGripper_614, entity_Kostka_616) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_614, entity_Kostka_616) -> False
+    - GripperOpen(entity_TiagoGripper_614) -> True
+    - IsHolding(entity_TiagoGripper_614, entity_Kostka_616) -> False
+    - IsReachable(entity_TiagoGripper_614, entity_Kostka_616) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_642
+        object: entity_Banana_644
+      predicates:
+      - GripperAt(entity_TiagoGripper_642, entity_Banana_644) -> True
+      - GripperOpen(entity_TiagoGripper_642) -> True
+      - IsReachable(entity_TiagoGripper_642, entity_Banana_644) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_642
+        object: entity_Banana_644
+      predicates:
+      - GripperAt(entity_TiagoGripper_642, entity_Banana_644) -> False
+      - GripperOpen(entity_TiagoGripper_642) -> True
+      - IsReachable(entity_TiagoGripper_642, entity_Banana_644) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_642
+        object: entity_Banana_644
+      predicates:
+      - GripperAt(entity_TiagoGripper_642, entity_Banana_644) -> True
+      - GripperOpen(entity_TiagoGripper_642) -> True
+      - IsReachable(entity_TiagoGripper_642, entity_Banana_644) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_642
+        object: entity_Banana_644
+      predicates:
+      - GripperAt(entity_TiagoGripper_642, entity_Banana_644) -> False
+      - GripperOpen(entity_TiagoGripper_642) -> True
+      - IsReachable(entity_TiagoGripper_642, entity_Banana_644) -> True
+    all_objects:
+      entity_TiagoGripper_642: TiagoGripper
+      entity_Banana_644: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_642, entity_Banana_644) -> False
+    - GripperOpen(entity_TiagoGripper_642) -> True
+    - IsReachable(entity_TiagoGripper_642, entity_Banana_644) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_642, entity_Banana_644) -> False
+    - GripperOpen(entity_TiagoGripper_642) -> True
+    - IsReachable(entity_TiagoGripper_642, entity_Banana_644) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Move
+    - Move
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_670
+        object: entity_Banana_672
+      predicates:
+      - GripperAt(entity_TiagoGripper_670, entity_Banana_672) -> True
+      - GripperOpen(entity_TiagoGripper_670) -> True
+      - IsReachable(entity_TiagoGripper_670, entity_Banana_672) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_670
+        object: entity_Banana_672
+      predicates:
+      - GripperAt(entity_TiagoGripper_670, entity_Banana_672) -> True
+      - GripperOpen(entity_TiagoGripper_670) -> False
+      - IsHolding(entity_TiagoGripper_670, entity_Banana_672) -> True
+      - IsReachable(entity_TiagoGripper_670, entity_Banana_672) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_670
+        object: entity_Banana_672
+        location: entity_Tuna_Can_688
+      predicates:
+      - GripperAt(entity_TiagoGripper_670, entity_Banana_672) -> True
+      - GripperOpen(entity_TiagoGripper_670) -> False
+      - IsHolding(entity_TiagoGripper_670, entity_Banana_672) -> True
+      - IsReachable(entity_TiagoGripper_670, entity_Banana_672) -> True
+      - IsReachable(entity_TiagoGripper_670, entity_Tuna_Can_688) -> True
+      - ObjectAt(entity_Banana_672, entity_Tuna_Can_688) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_670
+        object: entity_Banana_672
+        location: entity_Tuna_Can_688
+      predicates:
+      - GripperAt(entity_TiagoGripper_670, entity_Banana_672) -> True
+      - GripperOpen(entity_TiagoGripper_670) -> False
+      - IsHolding(entity_TiagoGripper_670, entity_Banana_672) -> True
+      - IsReachable(entity_TiagoGripper_670, entity_Banana_672) -> True
+      - IsReachable(entity_TiagoGripper_670, entity_Tuna_Can_688) -> True
+      - ObjectAt(entity_Banana_672, entity_Tuna_Can_688) -> True
+    all_objects:
+      entity_TiagoGripper_670: TiagoGripper
+      entity_Banana_672: Banana
+      entity_Tuna_Can_688: Tuna_Can
+    initial_state:
+    - GripperAt(entity_TiagoGripper_670, entity_Banana_672) -> False
+    - GripperOpen(entity_TiagoGripper_670) -> True
+    - IsReachable(entity_TiagoGripper_670, entity_Banana_672) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_670, entity_Banana_672) -> True
+    - GripperOpen(entity_TiagoGripper_670) -> False
+    - IsHolding(entity_TiagoGripper_670, entity_Banana_672) -> True
+    - IsReachable(entity_TiagoGripper_670, entity_Banana_672) -> True
+    - IsReachable(entity_TiagoGripper_670, entity_Tuna_Can_688) -> True
+    - ObjectAt(entity_Banana_672, entity_Tuna_Can_688) -> True
+  5:
+  - action_list:
+    - Approach
+    - Grasp
+    - Move
+    - Drop
+    - Withdraw
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_704
+        object: entity_Tuna_Can_706
+      predicates:
+      - GripperAt(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+      - GripperOpen(entity_TiagoGripper_704) -> True
+      - IsReachable(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_704
+        object: entity_Tuna_Can_706
+      predicates:
+      - GripperAt(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+      - GripperOpen(entity_TiagoGripper_704) -> False
+      - IsHolding(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+      - IsReachable(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_704
+        object: entity_Tuna_Can_706
+        location: entity_TiagoGripper_724
+      predicates:
+      - GripperAt(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+      - GripperOpen(entity_TiagoGripper_704) -> False
+      - IsHolding(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+      - IsReachable(entity_TiagoGripper_704, entity_TiagoGripper_724) -> True
+      - IsReachable(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+      - ObjectAt(entity_Tuna_Can_706, entity_TiagoGripper_724) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_704
+        object: entity_Tuna_Can_706
+      predicates:
+      - GripperAt(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+      - GripperOpen(entity_TiagoGripper_704) -> True
+      - IsHolding(entity_TiagoGripper_704, entity_Tuna_Can_706) -> False
+      - IsReachable(entity_TiagoGripper_704, entity_TiagoGripper_724) -> True
+      - IsReachable(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+      - ObjectAt(entity_Tuna_Can_706, entity_TiagoGripper_724) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_704
+        object: entity_Tuna_Can_706
+      predicates:
+      - GripperAt(entity_TiagoGripper_704, entity_Tuna_Can_706) -> False
+      - GripperOpen(entity_TiagoGripper_704) -> True
+      - IsHolding(entity_TiagoGripper_704, entity_Tuna_Can_706) -> False
+      - IsReachable(entity_TiagoGripper_704, entity_TiagoGripper_724) -> True
+      - IsReachable(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+      - ObjectAt(entity_Tuna_Can_706, entity_TiagoGripper_724) -> True
+    all_objects:
+      entity_TiagoGripper_704: TiagoGripper
+      entity_Tuna_Can_706: Tuna_Can
+      entity_TiagoGripper_724: TiagoGripper
+    initial_state:
+    - GripperAt(entity_TiagoGripper_704, entity_Tuna_Can_706) -> False
+    - GripperOpen(entity_TiagoGripper_704) -> True
+    - IsReachable(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_704, entity_Tuna_Can_706) -> False
+    - GripperOpen(entity_TiagoGripper_704) -> True
+    - IsHolding(entity_TiagoGripper_704, entity_Tuna_Can_706) -> False
+    - IsReachable(entity_TiagoGripper_704, entity_TiagoGripper_724) -> True
+    - IsReachable(entity_TiagoGripper_704, entity_Tuna_Can_706) -> True
+    - ObjectAt(entity_Tuna_Can_706, entity_TiagoGripper_724) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Drop
+    - Grasp
+    - Move
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_743
+        object: entity_Apple_745
+      predicates:
+      - GripperAt(entity_TiagoGripper_743, entity_Apple_745) -> True
+      - GripperOpen(entity_TiagoGripper_743) -> True
+      - IsReachable(entity_TiagoGripper_743, entity_Apple_745) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_743
+        object: entity_Apple_745
+      predicates:
+      - GripperAt(entity_TiagoGripper_743, entity_Apple_745) -> True
+      - GripperOpen(entity_TiagoGripper_743) -> False
+      - IsHolding(entity_TiagoGripper_743, entity_Apple_745) -> True
+      - IsReachable(entity_TiagoGripper_743, entity_Apple_745) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_743
+        object: entity_Apple_745
+      predicates:
+      - GripperAt(entity_TiagoGripper_743, entity_Apple_745) -> True
+      - GripperOpen(entity_TiagoGripper_743) -> True
+      - IsHolding(entity_TiagoGripper_743, entity_Apple_745) -> False
+      - IsReachable(entity_TiagoGripper_743, entity_Apple_745) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_743
+        object: entity_Apple_745
+      predicates:
+      - GripperAt(entity_TiagoGripper_743, entity_Apple_745) -> True
+      - GripperOpen(entity_TiagoGripper_743) -> False
+      - IsHolding(entity_TiagoGripper_743, entity_Apple_745) -> True
+      - IsReachable(entity_TiagoGripper_743, entity_Apple_745) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_743
+        object: entity_Apple_745
+        location: entity_Banana_777
+      predicates:
+      - GripperAt(entity_TiagoGripper_743, entity_Apple_745) -> True
+      - GripperOpen(entity_TiagoGripper_743) -> False
+      - IsHolding(entity_TiagoGripper_743, entity_Apple_745) -> True
+      - IsReachable(entity_TiagoGripper_743, entity_Apple_745) -> True
+      - IsReachable(entity_TiagoGripper_743, entity_Banana_777) -> True
+      - ObjectAt(entity_Apple_745, entity_Banana_777) -> True
+    all_objects:
+      entity_TiagoGripper_743: TiagoGripper
+      entity_Apple_745: Apple
+      entity_Banana_777: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_743, entity_Apple_745) -> False
+    - GripperOpen(entity_TiagoGripper_743) -> True
+    - IsReachable(entity_TiagoGripper_743, entity_Apple_745) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_743, entity_Apple_745) -> True
+    - GripperOpen(entity_TiagoGripper_743) -> False
+    - IsHolding(entity_TiagoGripper_743, entity_Apple_745) -> True
+    - IsReachable(entity_TiagoGripper_743, entity_Apple_745) -> True
+    - IsReachable(entity_TiagoGripper_743, entity_Banana_777) -> True
+    - ObjectAt(entity_Apple_745, entity_Banana_777) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Move
+    - Move
+    - Move
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_784
+        object: entity_Banana_786
+      predicates:
+      - GripperAt(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - GripperOpen(entity_TiagoGripper_784) -> True
+      - IsReachable(entity_TiagoGripper_784, entity_Banana_786) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_784
+        object: entity_Banana_786
+      predicates:
+      - GripperAt(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - GripperOpen(entity_TiagoGripper_784) -> False
+      - IsHolding(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - IsReachable(entity_TiagoGripper_784, entity_Banana_786) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_784
+        object: entity_Banana_786
+        location: entity_Apple_799
+      predicates:
+      - GripperAt(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - GripperOpen(entity_TiagoGripper_784) -> False
+      - IsHolding(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - IsReachable(entity_TiagoGripper_784, entity_Apple_799) -> True
+      - IsReachable(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - ObjectAt(entity_Banana_786, entity_Apple_799) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_784
+        object: entity_Banana_786
+        location: entity_Apple_799
+      predicates:
+      - GripperAt(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - GripperOpen(entity_TiagoGripper_784) -> False
+      - IsHolding(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - IsReachable(entity_TiagoGripper_784, entity_Apple_799) -> True
+      - IsReachable(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - ObjectAt(entity_Banana_786, entity_Apple_799) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_784
+        object: entity_Banana_786
+        location: entity_Apple_799
+      predicates:
+      - GripperAt(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - GripperOpen(entity_TiagoGripper_784) -> False
+      - IsHolding(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - IsReachable(entity_TiagoGripper_784, entity_Apple_799) -> True
+      - IsReachable(entity_TiagoGripper_784, entity_Banana_786) -> True
+      - ObjectAt(entity_Banana_786, entity_Apple_799) -> True
+    all_objects:
+      entity_TiagoGripper_784: TiagoGripper
+      entity_Banana_786: Banana
+      entity_Apple_799: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_784, entity_Banana_786) -> False
+    - GripperOpen(entity_TiagoGripper_784) -> True
+    - IsReachable(entity_TiagoGripper_784, entity_Banana_786) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_784, entity_Banana_786) -> True
+    - GripperOpen(entity_TiagoGripper_784) -> False
+    - IsHolding(entity_TiagoGripper_784, entity_Banana_786) -> True
+    - IsReachable(entity_TiagoGripper_784, entity_Apple_799) -> True
+    - IsReachable(entity_TiagoGripper_784, entity_Banana_786) -> True
+    - ObjectAt(entity_Banana_786, entity_Apple_799) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Drop
+    - Withdraw
+    - Approach
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_824
+        object: entity_Banana_826
+      predicates:
+      - GripperAt(entity_TiagoGripper_824, entity_Banana_826) -> True
+      - GripperOpen(entity_TiagoGripper_824) -> True
+      - IsReachable(entity_TiagoGripper_824, entity_Banana_826) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_824
+        object: entity_Banana_826
+      predicates:
+      - GripperAt(entity_TiagoGripper_824, entity_Banana_826) -> True
+      - GripperOpen(entity_TiagoGripper_824) -> False
+      - IsHolding(entity_TiagoGripper_824, entity_Banana_826) -> True
+      - IsReachable(entity_TiagoGripper_824, entity_Banana_826) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_824
+        object: entity_Banana_826
+      predicates:
+      - GripperAt(entity_TiagoGripper_824, entity_Banana_826) -> True
+      - GripperOpen(entity_TiagoGripper_824) -> True
+      - IsHolding(entity_TiagoGripper_824, entity_Banana_826) -> False
+      - IsReachable(entity_TiagoGripper_824, entity_Banana_826) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_824
+        object: entity_Banana_826
+      predicates:
+      - GripperAt(entity_TiagoGripper_824, entity_Banana_826) -> False
+      - GripperOpen(entity_TiagoGripper_824) -> True
+      - IsHolding(entity_TiagoGripper_824, entity_Banana_826) -> False
+      - IsReachable(entity_TiagoGripper_824, entity_Banana_826) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_824
+        object: entity_Banana_826
+      predicates:
+      - GripperAt(entity_TiagoGripper_824, entity_Banana_826) -> True
+      - GripperOpen(entity_TiagoGripper_824) -> True
+      - IsHolding(entity_TiagoGripper_824, entity_Banana_826) -> False
+      - IsReachable(entity_TiagoGripper_824, entity_Banana_826) -> True
+    all_objects:
+      entity_TiagoGripper_824: TiagoGripper
+      entity_Banana_826: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_824, entity_Banana_826) -> False
+    - GripperOpen(entity_TiagoGripper_824) -> True
+    - IsReachable(entity_TiagoGripper_824, entity_Banana_826) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_824, entity_Banana_826) -> True
+    - GripperOpen(entity_TiagoGripper_824) -> True
+    - IsHolding(entity_TiagoGripper_824, entity_Banana_826) -> False
+    - IsReachable(entity_TiagoGripper_824, entity_Banana_826) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    - Withdraw
+    - Approach
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_859
+        object: entity_Banana_861
+      predicates:
+      - GripperAt(entity_TiagoGripper_859, entity_Banana_861) -> True
+      - GripperOpen(entity_TiagoGripper_859) -> True
+      - IsReachable(entity_TiagoGripper_859, entity_Banana_861) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_859
+        object: entity_Banana_861
+      predicates:
+      - GripperAt(entity_TiagoGripper_859, entity_Banana_861) -> False
+      - GripperOpen(entity_TiagoGripper_859) -> True
+      - IsReachable(entity_TiagoGripper_859, entity_Banana_861) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_859
+        object: entity_Banana_861
+      predicates:
+      - GripperAt(entity_TiagoGripper_859, entity_Banana_861) -> True
+      - GripperOpen(entity_TiagoGripper_859) -> True
+      - IsReachable(entity_TiagoGripper_859, entity_Banana_861) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_859
+        object: entity_Banana_861
+      predicates:
+      - GripperAt(entity_TiagoGripper_859, entity_Banana_861) -> False
+      - GripperOpen(entity_TiagoGripper_859) -> True
+      - IsReachable(entity_TiagoGripper_859, entity_Banana_861) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_859
+        object: entity_Banana_861
+      predicates:
+      - GripperAt(entity_TiagoGripper_859, entity_Banana_861) -> True
+      - GripperOpen(entity_TiagoGripper_859) -> True
+      - IsReachable(entity_TiagoGripper_859, entity_Banana_861) -> True
+    all_objects:
+      entity_TiagoGripper_859: TiagoGripper
+      entity_Banana_861: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_859, entity_Banana_861) -> False
+    - GripperOpen(entity_TiagoGripper_859) -> True
+    - IsReachable(entity_TiagoGripper_859, entity_Banana_861) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_859, entity_Banana_861) -> True
+    - GripperOpen(entity_TiagoGripper_859) -> True
+    - IsReachable(entity_TiagoGripper_859, entity_Banana_861) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    - Grasp
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_898
+        object: entity_Banana_900
+      predicates:
+      - GripperAt(entity_TiagoGripper_898, entity_Banana_900) -> True
+      - GripperOpen(entity_TiagoGripper_898) -> True
+      - IsReachable(entity_TiagoGripper_898, entity_Banana_900) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_898
+        object: entity_Banana_900
+      predicates:
+      - GripperAt(entity_TiagoGripper_898, entity_Banana_900) -> False
+      - GripperOpen(entity_TiagoGripper_898) -> True
+      - IsReachable(entity_TiagoGripper_898, entity_Banana_900) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_898
+        object: entity_Banana_900
+      predicates:
+      - GripperAt(entity_TiagoGripper_898, entity_Banana_900) -> True
+      - GripperOpen(entity_TiagoGripper_898) -> True
+      - IsReachable(entity_TiagoGripper_898, entity_Banana_900) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_898
+        object: entity_Banana_900
+      predicates:
+      - GripperAt(entity_TiagoGripper_898, entity_Banana_900) -> True
+      - GripperOpen(entity_TiagoGripper_898) -> False
+      - IsHolding(entity_TiagoGripper_898, entity_Banana_900) -> True
+      - IsReachable(entity_TiagoGripper_898, entity_Banana_900) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_898
+        object: entity_Banana_900
+      predicates:
+      - GripperAt(entity_TiagoGripper_898, entity_Banana_900) -> True
+      - GripperOpen(entity_TiagoGripper_898) -> True
+      - IsHolding(entity_TiagoGripper_898, entity_Banana_900) -> False
+      - IsReachable(entity_TiagoGripper_898, entity_Banana_900) -> True
+    all_objects:
+      entity_TiagoGripper_898: TiagoGripper
+      entity_Banana_900: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_898, entity_Banana_900) -> False
+    - GripperOpen(entity_TiagoGripper_898) -> True
+    - IsReachable(entity_TiagoGripper_898, entity_Banana_900) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_898, entity_Banana_900) -> True
+    - GripperOpen(entity_TiagoGripper_898) -> True
+    - IsHolding(entity_TiagoGripper_898, entity_Banana_900) -> False
+    - IsReachable(entity_TiagoGripper_898, entity_Banana_900) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    - Grasp
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_937
+        object: entity_Apple_939
+      predicates:
+      - GripperAt(entity_TiagoGripper_937, entity_Apple_939) -> True
+      - GripperOpen(entity_TiagoGripper_937) -> True
+      - IsReachable(entity_TiagoGripper_937, entity_Apple_939) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_937
+        object: entity_Apple_939
+      predicates:
+      - GripperAt(entity_TiagoGripper_937, entity_Apple_939) -> False
+      - GripperOpen(entity_TiagoGripper_937) -> True
+      - IsReachable(entity_TiagoGripper_937, entity_Apple_939) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_937
+        object: entity_Apple_939
+      predicates:
+      - GripperAt(entity_TiagoGripper_937, entity_Apple_939) -> True
+      - GripperOpen(entity_TiagoGripper_937) -> True
+      - IsReachable(entity_TiagoGripper_937, entity_Apple_939) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_937
+        object: entity_Apple_939
+      predicates:
+      - GripperAt(entity_TiagoGripper_937, entity_Apple_939) -> True
+      - GripperOpen(entity_TiagoGripper_937) -> False
+      - IsHolding(entity_TiagoGripper_937, entity_Apple_939) -> True
+      - IsReachable(entity_TiagoGripper_937, entity_Apple_939) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_937
+        object: entity_Apple_939
+      predicates:
+      - GripperAt(entity_TiagoGripper_937, entity_Apple_939) -> True
+      - GripperOpen(entity_TiagoGripper_937) -> True
+      - IsHolding(entity_TiagoGripper_937, entity_Apple_939) -> False
+      - IsReachable(entity_TiagoGripper_937, entity_Apple_939) -> True
+    all_objects:
+      entity_TiagoGripper_937: TiagoGripper
+      entity_Apple_939: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_937, entity_Apple_939) -> False
+    - GripperOpen(entity_TiagoGripper_937) -> True
+    - IsReachable(entity_TiagoGripper_937, entity_Apple_939) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_937, entity_Apple_939) -> True
+    - GripperOpen(entity_TiagoGripper_937) -> True
+    - IsHolding(entity_TiagoGripper_937, entity_Apple_939) -> False
+    - IsReachable(entity_TiagoGripper_937, entity_Apple_939) -> True
+  - action_list:
+    - Approach
+    - Withdraw
+    - Approach
+    - Grasp
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_970
+        object: entity_Banana_972
+      predicates:
+      - GripperAt(entity_TiagoGripper_970, entity_Banana_972) -> True
+      - GripperOpen(entity_TiagoGripper_970) -> True
+      - IsReachable(entity_TiagoGripper_970, entity_Banana_972) -> True
+    - action: 'Withdraw(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_970
+        object: entity_Banana_972
+      predicates:
+      - GripperAt(entity_TiagoGripper_970, entity_Banana_972) -> False
+      - GripperOpen(entity_TiagoGripper_970) -> True
+      - IsReachable(entity_TiagoGripper_970, entity_Banana_972) -> True
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_970
+        object: entity_Banana_972
+      predicates:
+      - GripperAt(entity_TiagoGripper_970, entity_Banana_972) -> True
+      - GripperOpen(entity_TiagoGripper_970) -> True
+      - IsReachable(entity_TiagoGripper_970, entity_Banana_972) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_970
+        object: entity_Banana_972
+      predicates:
+      - GripperAt(entity_TiagoGripper_970, entity_Banana_972) -> True
+      - GripperOpen(entity_TiagoGripper_970) -> False
+      - IsHolding(entity_TiagoGripper_970, entity_Banana_972) -> True
+      - IsReachable(entity_TiagoGripper_970, entity_Banana_972) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_970
+        object: entity_Banana_972
+      predicates:
+      - GripperAt(entity_TiagoGripper_970, entity_Banana_972) -> True
+      - GripperOpen(entity_TiagoGripper_970) -> True
+      - IsHolding(entity_TiagoGripper_970, entity_Banana_972) -> False
+      - IsReachable(entity_TiagoGripper_970, entity_Banana_972) -> True
+    all_objects:
+      entity_TiagoGripper_970: TiagoGripper
+      entity_Banana_972: Banana
+    initial_state:
+    - GripperAt(entity_TiagoGripper_970, entity_Banana_972) -> False
+    - GripperOpen(entity_TiagoGripper_970) -> True
+    - IsReachable(entity_TiagoGripper_970, entity_Banana_972) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_970, entity_Banana_972) -> True
+    - GripperOpen(entity_TiagoGripper_970) -> True
+    - IsHolding(entity_TiagoGripper_970, entity_Banana_972) -> False
+    - IsReachable(entity_TiagoGripper_970, entity_Banana_972) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Move
+    - Move
+    - Drop
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_1010
+        object: entity_Apple_1012
+      predicates:
+      - GripperAt(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - GripperOpen(entity_TiagoGripper_1010) -> True
+      - IsReachable(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_1010
+        object: entity_Apple_1012
+      predicates:
+      - GripperAt(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - GripperOpen(entity_TiagoGripper_1010) -> False
+      - IsHolding(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - IsReachable(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_1010
+        object: entity_Apple_1012
+        location: entity_TiagoGripper_1026
+      predicates:
+      - GripperAt(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - GripperOpen(entity_TiagoGripper_1010) -> False
+      - IsHolding(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - IsReachable(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - IsReachable(entity_TiagoGripper_1010, entity_TiagoGripper_1026) -> True
+      - ObjectAt(entity_Apple_1012, entity_TiagoGripper_1026) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_1010
+        object: entity_Apple_1012
+        location: entity_TiagoGripper_1026
+      predicates:
+      - GripperAt(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - GripperOpen(entity_TiagoGripper_1010) -> False
+      - IsHolding(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - IsReachable(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - IsReachable(entity_TiagoGripper_1010, entity_TiagoGripper_1026) -> True
+      - ObjectAt(entity_Apple_1012, entity_TiagoGripper_1026) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_1010
+        object: entity_Apple_1012
+      predicates:
+      - GripperAt(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - GripperOpen(entity_TiagoGripper_1010) -> True
+      - IsHolding(entity_TiagoGripper_1010, entity_Apple_1012) -> False
+      - IsReachable(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+      - IsReachable(entity_TiagoGripper_1010, entity_TiagoGripper_1026) -> True
+      - ObjectAt(entity_Apple_1012, entity_TiagoGripper_1026) -> True
+    all_objects:
+      entity_TiagoGripper_1010: TiagoGripper
+      entity_Apple_1012: Apple
+      entity_TiagoGripper_1026: TiagoGripper
+    initial_state:
+    - GripperAt(entity_TiagoGripper_1010, entity_Apple_1012) -> False
+    - GripperOpen(entity_TiagoGripper_1010) -> True
+    - IsReachable(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+    - GripperOpen(entity_TiagoGripper_1010) -> True
+    - IsHolding(entity_TiagoGripper_1010, entity_Apple_1012) -> False
+    - IsReachable(entity_TiagoGripper_1010, entity_Apple_1012) -> True
+    - IsReachable(entity_TiagoGripper_1010, entity_TiagoGripper_1026) -> True
+    - ObjectAt(entity_Apple_1012, entity_TiagoGripper_1026) -> True
+  - action_list:
+    - Approach
+    - Grasp
+    - Move
+    - Drop
+    - Grasp
+    sequence:
+    - action: 'Approach(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_1048
+        object: entity_Banana_1050
+      predicates:
+      - GripperAt(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - GripperOpen(entity_TiagoGripper_1048) -> True
+      - IsReachable(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_1048
+        object: entity_Banana_1050
+      predicates:
+      - GripperAt(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - GripperOpen(entity_TiagoGripper_1048) -> False
+      - IsHolding(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - IsReachable(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+    - action: 'Move(gripper: Gripper, object: GraspableObject, location: Location)'
+      action_objects:
+        gripper: entity_TiagoGripper_1048
+        object: entity_Banana_1050
+        location: entity_Apple_1061
+      predicates:
+      - GripperAt(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - GripperOpen(entity_TiagoGripper_1048) -> False
+      - IsHolding(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - IsReachable(entity_TiagoGripper_1048, entity_Apple_1061) -> True
+      - IsReachable(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - ObjectAt(entity_Banana_1050, entity_Apple_1061) -> True
+    - action: 'Drop(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_1048
+        object: entity_Banana_1050
+      predicates:
+      - GripperAt(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - GripperOpen(entity_TiagoGripper_1048) -> True
+      - IsHolding(entity_TiagoGripper_1048, entity_Banana_1050) -> False
+      - IsReachable(entity_TiagoGripper_1048, entity_Apple_1061) -> True
+      - IsReachable(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - ObjectAt(entity_Banana_1050, entity_Apple_1061) -> True
+    - action: 'Grasp(gripper: Gripper, object: GraspableObject)'
+      action_objects:
+        gripper: entity_TiagoGripper_1048
+        object: entity_Banana_1050
+      predicates:
+      - GripperAt(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - GripperOpen(entity_TiagoGripper_1048) -> False
+      - IsHolding(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - IsReachable(entity_TiagoGripper_1048, entity_Apple_1061) -> True
+      - IsReachable(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+      - ObjectAt(entity_Banana_1050, entity_Apple_1061) -> True
+    all_objects:
+      entity_TiagoGripper_1048: TiagoGripper
+      entity_Banana_1050: Banana
+      entity_Apple_1061: Apple
+    initial_state:
+    - GripperAt(entity_TiagoGripper_1048, entity_Banana_1050) -> False
+    - GripperOpen(entity_TiagoGripper_1048) -> True
+    - IsReachable(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+    final_state:
+    - GripperAt(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+    - GripperOpen(entity_TiagoGripper_1048) -> False
+    - IsHolding(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+    - IsReachable(entity_TiagoGripper_1048, entity_Apple_1061) -> True
+    - IsReachable(entity_TiagoGripper_1048, entity_Banana_1050) -> True
+    - ObjectAt(entity_Banana_1050, entity_Apple_1061) -> True
