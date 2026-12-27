@@ -86,7 +86,11 @@ def configure_env(arg_dict, model_logdir=None, for_train=True):
                      "training": bool(for_train), "top_grasp": arg_dict["top_grasp"],
                      "max_ep_steps": arg_dict["max_episode_steps"],
                      "gui_on": arg_dict["gui"],
-                     "protorewards": arg_dict.get("protorewards", "protorewards.json")
+                     "protorewards": arg_dict.get("protorewards", "protorewards.json"),
+                     "goal_test": arg_dict.get("goal_test"),
+                     "reward_mode": arg_dict.get("reward_mode", "protorewards"),
+                     "handcrafted_settings": arg_dict.get("handcrafted_settings"),
+                     "gripper_at_distance": arg_dict.get("gripper_at_distance")
                      }
 
     if "network_switcher" in arg_dict.keys():

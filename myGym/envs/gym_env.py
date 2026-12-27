@@ -103,6 +103,10 @@ class GymEnv(CameraEnv):
                  training=True,
                  top_grasp = False,
                  protorewards="protorewards.json",
+                 goal_test=None,
+                 reward_mode="protorewards",
+                 handcrafted_settings=None,
+                 gripper_at_distance=None,
                  **kwargs
                  ):
 
@@ -149,6 +153,23 @@ class GymEnv(CameraEnv):
         self.logdir    = logdir
         self.top_grasp = top_grasp
         self.protorewards = protorewards
+        # goal_test: None, or {"position": metres, "orientation_deg": degrees} to decide success by
+        # one test on the object and goal poses instead of inside the reward (see TaskModule.goal_test_passed).
+        self.goal_test = self._parse_goal_test(goal_test)
+        # gripper_at_distance: None, or the distance in metres within which the predicate GripperAt
+        # holds in this environment. The predicate's own distance (predicates.CLOSE, 2 cm from the
+        # centre of the object) is far smaller than the 10 cm within which a closed gripper takes
+        # the object (Robot.magnetize_object), and it decides when a chain goes on from Approach.
+        if gripper_at_distance is not None and not float(gripper_at_distance) > 0:
+            raise ValueError(f"gripper_at_distance must be a distance in metres above 0, got: {gripper_at_distance}")
+        self.gripper_at_distance = None if gripper_at_distance is None else float(gripper_at_distance)
+        # reward_mode: "protorewards" (the staged protoreward of the Rewarder) or "handcrafted"
+        # (one reward written by hand for the whole task, see rewards.HandcraftedReward).
+        if reward_mode not in ("protorewards", "handcrafted"):
+            raise ValueError(f"Unknown reward_mode: {reward_mode}. Use 'protorewards' or 'handcrafted'.")
+        self.reward_mode = reward_mode
+        self.handcrafted_settings = handcrafted_settings
+        self.handcrafted_reward = None
         self.workspace_dict = get_workspace_dict()
         if not hasattr(self, "task"):
           self.task = None
@@ -206,8 +227,52 @@ class GymEnv(CameraEnv):
         
         print(f"Task type: {self.task_type}, Subgoals: {task_subgoals}, Networks: {self.num_networks}")
         
+        self.task.goal_test = self.goal_test
+
         # Always use Rewarder class which adapts to the task_subgoals
         self.unwrapped.reward = Rewarder(env=self, task=self.task, protorewards=self.protorewards)
+        # With a hand-crafted reward the Rewarder keeps tracking the stage of the chain (the same
+        # statistics for every method), but the reward returned by step() comes from HandcraftedReward.
+        if self.reward_mode == "handcrafted":
+            self.handcrafted_reward = HandcraftedReward(env=self, task=self.task, settings=self.handcrafted_settings)
+
+    def set_task_chain(self, task_type, predicates=None, goal_test=None):
+        """
+        Switch this environment to another chain of ProtoActions (e.g. from "AGR" to "AGM") without
+        building a new simulation. The robot, the objects, the observation and the action stay as
+        they are; the chain's reward, its predicates and its goal test are replaced. Call reset()
+        before the next step.
+
+        Parameters:
+            :param task_type: (string) The new chain, e.g. "AGMR"
+            :param predicates: (list) Predicates of the new chain; the present ones are kept if None
+            :param goal_test: (dict) Goal test of the new chain, or None to decide success inside the reward
+        """
+        if self.handcrafted_reward is not None:
+            raise ValueError("An environment with a hand-crafted reward is written for one task and cannot change its chain.")
+        self.task_type = task_type
+        self.task.task_type = task_type
+        if predicates is not None:
+            self.predicates_dict = predicates
+        self.goal_test = self._parse_goal_test(goal_test)
+        self.task.goal_test = self.goal_test
+        self.task.current_task = 0
+        self.unwrapped.reward = Rewarder(env=self, task=self.task, protorewards=self.protorewards)
+        self.num_networks = self.unwrapped.reward.num_networks
+        # the held object follows the gripper's orientation only in chains that turn it (see Robot)
+        self.robot.orientation_in_rew = 'R' in task_type
+        self.robot.release_all_objects()
+
+    @staticmethod
+    def _parse_goal_test(goal_test):
+        """Check the goal_test setting and fill in its numbers as floats."""
+        if not goal_test:
+            return None
+        unknown = set(goal_test) - {"position", "orientation_deg"}
+        if unknown or "position" not in goal_test:
+            raise ValueError('goal_test must look like {"position": 0.05, "orientation_deg": 12}, got: ' + str(goal_test))
+        return {"position": float(goal_test["position"]),
+                "orientation_deg": float(goal_test.get("orientation_deg", 180.0))}
 
     def get_wrapper_attr(self, name: str) -> Any:
         return getattr(self.unwrapped, name)
@@ -490,6 +555,8 @@ class GymEnv(CameraEnv):
         self.p.stepSimulation()
         self._observation = self.get_observation()
         self.unwrapped.reward.reset(observation=self._observation)
+        if self.handcrafted_reward is not None:
+            self.handcrafted_reward.reset(observation=self._observation)
         info = {'d': 1, 'f': int(self.episode_failed),
                 'o': self._observation}
         if self.gui_on and self.nl_mode:
@@ -566,6 +633,16 @@ class GymEnv(CameraEnv):
         self._observation = self.get_observation()
 
         reward = self.unwrapped.reward.compute(observation=self._observation,)
+        if self.goal_test:
+            # One goal test for every reward and algorithm; it is looked at before the step limit,
+            # so reaching the goal on the last allowed step still counts.
+            goal_reached = self.task.goal_test_passed(self._observation)
+            if self.handcrafted_reward is not None:
+                reward = self.handcrafted_reward.compute(self._observation, goal_reached=goal_reached)
+            if goal_reached:
+                self.task.end_episode_success()
+        elif self.handcrafted_reward is not None:
+            reward = self.handcrafted_reward.compute(self._observation, goal_reached=False)
         self.episode_reward += reward
         
         #if self.unwrapped.reward.owner == self.unwrapped.reward.num_networks - 1:
@@ -573,7 +650,8 @@ class GymEnv(CameraEnv):
             
         #if self.unwrapped.reward.last_result['task_solved'] and self.unwrapped.reward.last_result['gripper_solved']:
         #    self.reset(only_subtask=True)
-        self.task.check_episode_steps()
+        if not (self.goal_test and self.episode_terminated):
+            self.task.check_episode_steps()
         terminated = self.episode_terminated
         truncated = self.episode_truncated
         info = {'d': 1, 'f': int(self.episode_failed),
@@ -757,7 +835,7 @@ class GymEnv(CameraEnv):
                 self._sample_object_infos(self.used_objects)
             )
 
-            return request
+            return self._pick_object_models(request)
 
         if not self.reach_gesture:
             init = self.rng.choice(self.task_objects_dict["init"])
@@ -790,6 +868,23 @@ class GymEnv(CameraEnv):
             "used_objects": copy.deepcopy(other_objects) + self._sample_object_infos(self.used_objects),
         }
 
+
+    def _pick_object_models(self, request):
+        """
+        Give the init and the goal object one of their models for this episode.
+
+        An object whose "urdf_name" is a list gets a different model from episode to episode, while
+        predicates keep referring to it by its one "obj_name". The init and the goal object share
+        one draw and take the model at the same place of their lists, so that a list of objects and
+        a list of their targets stay paired (an apple goes with the apple target).
+        """
+        infos = [info for info in (request["init"], request["goal"])
+                 if isinstance(info.get("urdf_name"), (list, tuple))]
+        if infos:
+            index = random.randrange(max(len(info["urdf_name"]) for info in infos))
+            for info in infos:
+                info["urdf_name"] = info["urdf_name"][index % len(info["urdf_name"])]
+        return request
 
     def _sample_object_infos(self, object_data):
         """
@@ -845,6 +940,10 @@ class GymEnv(CameraEnv):
 
         prepared_info = copy.deepcopy(obj_info)
         if "urdf_name" in prepared_info:
+            # A list of models for an object other than the init/goal pair (those are picked
+            # together in _pick_object_models): take one of them.
+            if isinstance(prepared_info["urdf_name"], (list, tuple)):
+                prepared_info["urdf_name"] = random.choice(list(prepared_info["urdf_name"]))
             urdf = self._get_urdf_filename(prepared_info["urdf_name"])
         else:
             urdf = self._get_urdf_filename(prepared_info["obj_name"])
@@ -940,11 +1039,15 @@ class GymEnv(CameraEnv):
 
         pos = env_object.EnvObject.get_random_object_position(sampling_area)
 
-        orn = (
-            env_object.EnvObject.get_random_object_orientation()
-            if obj_info["rand_rot"] == 1
-            else [0, 0, 0, 1]
-        )
+        if obj_info["rand_rot"] != 1:
+            orn = [0, 0, 0, 1]
+        elif "rot_range_deg" in obj_info:
+            # Random turn limited to +- the given degrees about x, y and z from the unturned pose,
+            # for tasks in which the robot has to reach the orientation.
+            orn = list(self.p.getQuaternionFromEuler(
+                [np.radians(random.uniform(-limit, limit)) for limit in obj_info["rot_range_deg"]]))
+        else:
+            orn = env_object.EnvObject.get_random_object_orientation()
 
         object = env_object.EnvObject(
             obj_info["urdf"],

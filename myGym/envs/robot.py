@@ -736,7 +736,12 @@ class Robot:
 
 
     def set_offset_quat(self, object_orientation):
-        self.offset_quat = self.p.getDifferenceQuaternion(object_orientation, self.get_orientation())
+        # offset = object^-1 * gripper, so that object_transform(gripper) = gripper * offset^-1 gives
+        # back the object's orientation at the moment of the grasp. getDifferenceQuaternion returns
+        # gripper * object^-1 instead, which does that only for an unturned object: any other one
+        # jumped to a different orientation when it was grasped.
+        inverse_object = self.p.invertTransform([0, 0, 0], object_orientation)[1]
+        self.offset_quat = self.p.multiplyTransforms([0, 0, 0], inverse_object, [0, 0, 0], self.get_orientation())[1]
 
 
     def gripper_transform(self, quat):
@@ -811,10 +816,14 @@ class Robot:
                     self.p.removeConstraint(val)
                     if self.orientation_in_rew:
                         object_ori = self.object_transform(self.get_orientation())
+                        # The constraint holds the object's own frame at the orientation it gets from
+                        # the gripper. Giving that orientation for the parent frame too (as before)
+                        # asks for an unturned object, so the constraint pulled the object back at
+                        # every step and it showed only a part of the gripper's turn.
                         constraint_id = self.p.createConstraint(key.uid, -1, -1, -1, self.p.JOINT_FIXED, [0, 0, 0],
                                                                 [0, 0, 0],
                                                                 self.get_position(),
-                                                                parentFrameOrientation=object_ori, childFrameOrientation=object_ori)
+                                                                childFrameOrientation=object_ori)
                         self.magnetized_objects[key] = constraint_id
                         self.p.resetBasePositionAndOrientation(key.uid, self.end_effector_pos, object_ori)
                     else:
@@ -862,11 +871,11 @@ class Robot:
                 self.p.changeVisualShape(object.uid, -1, rgbaColor=[.8, .1 , 0.1, 1])
                 self.set_offset_quat(object.get_orientation())
                 endeff_ori = self.get_orientation()
-                desired_orientation = self.p.multiplyTransforms([0,0,0], self.get_orientation(), [0,0,0], self.offset_quat)
                 self.p.resetBasePositionAndOrientation(object.uid, self.get_position(), self.object_transform(endeff_ori))
                 if self.orientation_in_rew:
+                    # hold the object at the orientation it was just given (see apply_action)
                     constraint_id = self.p.createConstraint(object.uid, -1, -1, -1, self.p.JOINT_FIXED, [0, 0, 0], [0, 0, 0],
-                                      self.get_position(), parentFrameOrientation = desired_orientation)
+                                      self.get_position(), childFrameOrientation=self.object_transform(endeff_ori))
                 else:
                     constraint_id = self.p.createConstraint(object.uid, -1, -1, -1, self.p.JOINT_FIXED, [0, 0, 0],
                                                             [0, 0, 0],

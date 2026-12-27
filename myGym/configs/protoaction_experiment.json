@@ -1,0 +1,109 @@
+{
+    # Setup of the ProtoAction experiment: classical PPO against MultiPPO (see protoaction/README.md).
+    # Everything below is the same for all methods. Change it only before the main runs.
+    "name": "protoaction_ppo_vs_multippo",
+
+    # ---- robot and simulator: one arm with an actuated gripper under joint control
+    "simulator": {
+        "env_name": "Gym-v0",
+        "workspace": "table_complex",
+        "engine": "pybullet",
+        "render": "opengl",
+        "camera": 0,
+        "gui": 0,
+        "visualize": 0,
+        "visgym": 0,
+        "robot": "g1",
+        "robot_action": "joints_gripper",
+        "robot_init": "default",
+        "max_velocity": [0.2, 10.0],
+        "max_force": [20.0, 150.0],
+        "action_repeat": 1,
+        "natural_language": 0,
+        "color_dict": {},
+        "used_objects": {"num_range": [0, 0], "obj_list": []},
+        "observation": {
+            "actual_state": "obj_6D",
+            "goal_state": "obj_6D",
+            "additional_obs": ["endeff_6D", "joints_angles", "gjoints_angles", "gjoints_states", "init_6D"]
+        },
+        "distractors": {"list": null, "moveable": 1, "constant_speed": 0, "movement_dims": 3,
+                        "movement_endpoints": [-0.3, 0.3, 0.4, 0.7, 0.1, 0.3]},
+        "distance_type": "euclidean",
+        "vae_path": null,
+        "yolact_path": null,
+        "yolact_config": null,
+        "train_framework": "pytorch",
+        "multiprocessing": null,
+        "max_episode_steps": 1024,
+        "protorewards": "relative.json"
+    },
+
+    # ---- scenes: a few objects of different shape (round, box, flat tool), random start and goal
+    # positions. Objects with a concave collision mesh (bus and most toys) are left out: one such
+    # object makes every simulation step about twice as slow.
+    # The goal is a see-through copy of the object (no collisions) that shows the pose to reach.
+    # It has a random orientation in every chain, so that all chains see the same observations;
+    # only chains with Rotate have to reach that orientation.
+    "scene": {
+        "objects": ["apple", "cube_holes", "spatula"],
+        "targets": ["apple_target", "cube_target", "spatula_target"],
+        "object_area": [0.08, 0.26, -0.42, -0.12, 0.03, 0.03],
+        "target_area": [0.08, 0.24, -0.36, -0.12, 0.12, 0.25],
+        "target_rot_range_deg": [30, 30, 60]
+    },
+
+    # ---- the one goal test that decides success for every method:
+    # the object within "position" metres of the target and, in chains with Rotate,
+    # turned to within "orientation_deg" degrees of the target's orientation
+    "goal_test": {"position": 0.05, "orientation_deg": 12},
+
+    # ---- when a chain goes on from Approach: the predicate GripperAt holds within this many
+    # metres between gripper and object. 0.1 is the distance within which a closed gripper takes
+    # the object in this simulator (Robot.magnetize_object), for every method. Without this value
+    # the simulator asks for 2 cm from the centre of the object (predicates.CLOSE), tighter than
+    # the goal test; the pilot showed that Approach then passes in a quarter of the scenes after
+    # 1 M steps, although it reaches the protoreward's own mark (85 % of the way) in nearly all.
+    "gripper_at_distance": 0.1,
+
+    # ---- budget: steps are counted in whole rollouts of "rollout_steps", so the numbers
+    # below are rounded down to what fits (5 M becomes 4,997,120)
+    "seeds": [1, 2, 3, 4, 5, 6, 7],
+    "rollout_steps": 1024,
+    "budget_per_task": 5000000,
+
+    # ---- training runs in slices of this many steps; between two slices a new episode is started
+    # and a run that holds too much memory can be started again (see protoaction/run.py)
+    "restart_every": 16384,
+
+    # ---- evaluation on stored scenes. "actions": "sampled" from the policy, as in training and in
+    # myGym's own evaluation (seeded by the scene, so a network and a scene always give the same
+    # episode), or "mean": the mean action. The final evaluation reports both.
+    "evaluation": {
+        "every": 500000,
+        "episodes": 50,
+        "final_episodes": 100,
+        "first_scene_seed": 1000000,
+        "actions": "sampled"
+    },
+
+    # ---- classical PPO: settings of the hand-crafted reward (envs/rewards.py, HandcraftedReward)
+    "handcrafted": {"close_anywhere": false},
+
+    # ---- MultiPPO ProtoAction: the curriculum. "stages" is filled in by the curriculum builder
+    # when it is left empty. A stage is left when its chain succeeds in "leave_at_success" % of
+    # the scenes in "checks_in_a_row" checks in a row, or when its share of the budget is used;
+    # unused steps move to the next stage. The last stage uses everything that is left.
+    "curriculum": {
+        "primitives": "AGMR",
+        "max_length": 3,
+        "test_chain": "AGMR",
+        "feasibility_episodes": 20,
+        "feasibility_min_success": 0.8,
+        "check_every": 125000,
+        "leave_at_success": 80,
+        "checks_in_a_row": 2,
+        "shares": {"A": 1000000, "AG": 1500000, "AGM": 2500000, "AGR": 5000000, "AGMR": 5000000},
+        "frozen": {"AGR": ["approach", "grasp"]}
+    }
+}

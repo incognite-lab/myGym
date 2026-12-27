@@ -91,6 +91,10 @@ class MultiPPOSB3(OnPolicyAlgorithm):
         "MultiInputPolicy": MultiInputActorCriticPolicy,
     }
 
+    # Indices of the networks that train() leaves as they are (none by default). Set it on a model,
+    # e.g. model.frozen_models = {0, 1}, to keep pretrained networks fixed while a new one is trained.
+    frozen_models = frozenset()
+
     def __init__(
         self,
         policy: Union[str, Type[ActorCriticPolicy]],
@@ -372,6 +376,7 @@ class MultiPPOSB3(OnPolicyAlgorithm):
         entropy_losses = []
         pg_losses, value_losses = [], []
         clip_fractions = []
+        loss = None  # stays None when every step of the rollout belongs to a frozen network
 
         continue_training = True
         # train for n_epochs epochs
@@ -380,6 +385,9 @@ class MultiPPOSB3(OnPolicyAlgorithm):
             # Do a complete pass on the rollout buffer
             for rollout_data, owner in self.rollout_buffer.get(self.batch_size):
                 actions = rollout_data.actions
+                # Networks listed in frozen_models keep acting in the chain but are not updated
+                if owner in self.frozen_models:
+                    continue
                 # Choose appropriate submodel
                 model = self.models[owner]
 
@@ -473,12 +481,14 @@ class MultiPPOSB3(OnPolicyAlgorithm):
                 explained_vars.append(np.nan)
 
         # Logs
-        self.logger.record("train/entropy_loss", np.mean(entropy_losses))
-        self.logger.record("train/policy_gradient_loss", np.mean(pg_losses))
-        self.logger.record("train/value_loss", np.mean(value_losses))
-        self.logger.record("train/approx_kl", np.mean(approx_kl_divs))
-        self.logger.record("train/clip_fraction", np.mean(clip_fractions))
-        self.logger.record("train/loss", loss.item())
+        if loss is not None:
+            self.logger.record("train/entropy_loss", np.mean(entropy_losses))
+            self.logger.record("train/policy_gradient_loss", np.mean(pg_losses))
+            self.logger.record("train/value_loss", np.mean(value_losses))
+            if approx_kl_divs:
+                self.logger.record("train/approx_kl", np.mean(approx_kl_divs))
+            self.logger.record("train/clip_fraction", np.mean(clip_fractions))
+            self.logger.record("train/loss", loss.item())
         self.logger.record("train/explained_variances", np.around(explained_vars, 5))
         for i in range(self.models_num):
             model = self.models[i]

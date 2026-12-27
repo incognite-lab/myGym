@@ -372,6 +372,8 @@ class Rewarder(UniversalReward):
         self.min_rot_dist = self.task.calc_rot_quat(goal_state_value, goal_state_value) if params["rot"] else 0.0
         self.prev_trans_dist = self.max_trans_dist
         self.prev_rot_dist = self.max_rot_dist
+        # Stage whose rotation scale (max_rot_dist) is set; see _start_rotation_stage.
+        self._rot_scale_owner = self.owner if params["rot"] else None
         self.absolute_reward_history = []
         self.relative_reward_history = []
         self.max_grip_dist = 1
@@ -398,6 +400,8 @@ class Rewarder(UniversalReward):
             
         self.network_name = self.network_names[self.owner]
         self.params = self.protoreward_params(self.network_name)
+        if self.params["rot"] and self._rot_scale_owner != self.owner:
+            self._start_rotation_stage(observation)
 
         result = self.calculate(observation, **self.params)
         self.last_result = result
@@ -432,7 +436,10 @@ class Rewarder(UniversalReward):
                     GREEN = "\033[92m"
                     RESET = "\033[0m"
                     print(f"{GREEN}Goal predicates satisfied{RESET}")
-                self.task.check_goal()
+                # With a goal test set, the environment decides success by that test alone
+                # (GymEnv.step), the same way for every reward; nothing is decided here.
+                if not self.task.goal_test:
+                    self.task.check_goal()
                 
 
         self.current_network = self.owner
@@ -440,6 +447,28 @@ class Rewarder(UniversalReward):
         self.last_owner = self.owner
         self.rewards_history.append(reward)
         return reward
+
+    def _start_rotation_stage(self, observation):
+        """
+        Set the scale of the rotation distance when a stage that turns the object becomes active.
+
+        reset() sets the scales from the first stage of the chain only. For a turning stage that
+        comes later (the R of AGR or AGMR) the scale stayed 0, so the turn counted as fully done
+        from the first step and the stage was judged by position alone. Here the scale becomes the
+        rotation distance at the moment the stage starts, and the previous distance is set to it,
+        so that the first step of the stage is not rewarded or punished for the distance itself.
+        """
+        actual_state_value = observation
+        for key in self.params.get("actual_state", ["actual_state"]):
+            actual_state_value = actual_state_value[key]
+        goal_state_value = observation
+        for key in self.params.get("goal_state", ["goal_state"]):
+            goal_state_value = goal_state_value[key]
+        rot_dist = self.task.calc_rot_quat(actual_state_value, goal_state_value)
+        self.max_rot_dist = rot_dist
+        self.min_rot_dist = 0.0
+        self.prev_rot_dist = rot_dist
+        self._rot_scale_owner = self.owner
 
     def protoreward_params(self, name):
         """Load protoreward parameters from JSON configuration file."""
@@ -462,3 +491,111 @@ class Rewarder(UniversalReward):
             return self.protorewards_config[lookup_name]
         else:
             raise ValueError(f"Unknown protoreward name: {name}. Available names: {list(self.protorewards_config.keys())}")
+
+
+class HandcraftedReward:
+    """
+    Reward written by hand for one whole task, for classical PPO with a single network.
+
+    It is the kind of reward a practitioner writes for a grasping task: distance shaping towards
+    the object, a bonus for grasping it, then distance to the target position and, in tasks that
+    turn the object, to the target orientation, and a bonus for success. The distance terms come
+    from the hand-crafted pick-and-place and pick-and-rotate rewards of the mygym-3.7 branch
+    (TwoStagePnP, ThreeStagePnPRot): the reward of a step is how much a distance got shorter, with
+    the object-to-goal distance weighted ten times. The gripper was automatic there; here it is
+    actuated, so closing it at the object is shaped too and the grasp bonus is added.
+
+    Every term but the success bonus is the change of a function of the current state (a
+    potential), so nothing can be collected twice by going back and forth:
+
+        potential = - reach * |gripper - object|
+                    + close * closedness of the gripper, while the gripper is within grasp range
+                    + grasp * 1 while the object is held
+                    - move  * |object - goal|
+                    + the rotation term of the task
+        reward    = potential now - potential one step ago (+ success bonus when the goal test passes)
+
+    The three tasks differ in the rotation term:
+        AGM   none: the task is to carry the object to the target position.
+        AGR   - turn * rotation distance, from the start: position and orientation are shaped
+              together, as in the rotate stage of ThreeStagePnPRot. With the setting
+              "turn_while_held" it is + turn * (pi/2 - rotation distance) while the object is held
+              and nothing before: a gripper that touches the lying object turns it, mostly away
+              from the target orientation, and with the first form that costs more than a grasp
+              earns, so that the policy learns to keep away from the object.
+        AGMR  + turn * (pi/2 - rotation distance) * nearness to the target position, where nearness
+              grows from 0 at TURN_ZONE metres to 1 at the target: carry first, then turn.
+
+    The success test is not part of this class: GymEnv runs the same goal test for every reward
+    and passes its verdict in.
+
+    Parameters:
+        :param env: (object) Environment, where the training takes place
+        :param task: (object) Task that takes place in the environment
+        :param variant: (str) "AGM", "AGR" or "AGMR"; the task type of the environment by default
+        :param settings: (dict) Optional changes: "weights" (dict, any of the WEIGHTS),
+            "close_anywhere" (bool: reward a closed gripper at any distance from the object,
+            instead of only within grasp range) and "turn_while_held" (bool: in AGR, shape the
+            orientation only while the object is held)
+    """
+
+    WEIGHTS = {"reach": 1.0, "close": 0.5, "grasp": 1.0, "move": 10.0, "turn": 4.0, "success": 5.0}
+    GRASP_RANGE = 0.1   # metres between gripper and object within which a closed gripper grasps (Robot.magnetize_object)
+    TURN_ZONE = 0.1     # metres from the target position within which AGMR starts to reward turning
+    VARIANTS = ("AGM", "AGR", "AGMR")
+
+    def __init__(self, env, task, variant=None, settings=None):
+        self.env = env
+        self.task = task
+        self.variant = variant or task.task_type
+        if self.variant not in self.VARIANTS:
+            raise ValueError(f"No hand-crafted reward is written for the task {self.variant}. "
+                             f"Written ones: {', '.join(self.VARIANTS)}")
+        settings = settings or {}
+        unknown = (set(settings) - {"weights", "close_anywhere", "turn_while_held"}
+                   | set(settings.get("weights", {})) - set(self.WEIGHTS))
+        if unknown:
+            raise ValueError(f"Unknown settings of the hand-crafted reward: {', '.join(sorted(unknown))}")
+        self.weights = dict(self.WEIGHTS, **settings.get("weights", {}))
+        self.close_anywhere = bool(settings.get("close_anywhere", False))
+        self.turn_while_held = bool(settings.get("turn_while_held", False))
+        self.prev_potential = 0.0
+        self.last_terms = {}
+
+    def terms(self, observation):
+        """The parts of the potential in the current state, before weighting."""
+        gripper = observation["additional_obs"]["endeff_6D"]
+        actual, goal = observation["actual_state"], observation["goal_state"]
+        gripper_to_object = self.task.calc_distance(gripper, actual)
+        object_to_goal = self.task.calc_distance(actual, goal)
+        _, openness = self.env.robot.check_gripper_status(observation["additional_obs"]["gjoints_angles"])
+        terms = {
+            "reach": -gripper_to_object,
+            "close": (1.0 - openness) if (self.close_anywhere or gripper_to_object <= self.GRASP_RANGE) else 0.0,
+            "grasp": 1.0 if len(self.env.robot.magnetized_objects) else 0.0,
+            "move": -object_to_goal,
+            "turn": 0.0,
+        }
+        if self.variant == "AGR" and self.turn_while_held:
+            terms["turn"] = (math.pi / 2 - self.task.calc_rot_quat(actual, goal)) * terms["grasp"]
+        elif self.variant == "AGR":
+            terms["turn"] = -self.task.calc_rot_quat(actual, goal)
+        elif self.variant == "AGMR":
+            nearness = max(0.0, 1.0 - object_to_goal / self.TURN_ZONE)
+            terms["turn"] = (math.pi / 2 - self.task.calc_rot_quat(actual, goal)) * nearness
+        return terms
+
+    def potential(self, observation):
+        self.last_terms = self.terms(observation)
+        return sum(self.weights[name] * value for name, value in self.last_terms.items())
+
+    def reset(self, observation):
+        self.prev_potential = self.potential(observation)
+
+    def compute(self, observation, goal_reached=False):
+        potential = self.potential(observation)
+        reward = potential - self.prev_potential
+        self.prev_potential = potential
+        if goal_reached:
+            reward += self.weights["success"]
+        return reward
