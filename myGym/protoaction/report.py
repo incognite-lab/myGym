@@ -31,6 +31,12 @@ NETWORKS_STORED = {"ppo": len(TASKS), "scratch": sum(len(task) for task in TASKS
 REWARDS_BY_HAND = {"ppo": len(TASKS), "scratch": 0, "protoaction": 0}
 ONE_THREAD = {"OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
 LEARNED = 80.0   # success in % at which a task counts as learned
+# Curriculum runs of an experiment folder, by the folder of their runs. The first is the one of
+# run.py. The second goes on from it with Rotate trained through pose steps (rotate_pose.py); where
+# it exists it is the ProtoAction method of the report, and the first is shown as the runs before.
+CURRICULUM_RUNS = ("protoaction", "protoaction_pose")
+BEFORE = "protoaction_before"
+BEFORE_NAME = "MultiPPO ProtoAction, the runs before (Rotate commands joint targets)"
 
 # The exchange test: networks of two MultiPPO-from-scratch runs of one seed, put together without training.
 EXCHANGES = [
@@ -92,8 +98,11 @@ def mean_sd(values, digits=0):
 class Results:
     """What the runs of an experiment folder have recorded so far."""
 
-    def __init__(self, out, seeds=None):
+    def __init__(self, out, seeds=None, curriculum=None):
         self.out = os.path.abspath(out)
+        # which curriculum runs stand for the ProtoAction method: the latest kind the folder has
+        self.curriculum = curriculum or next(name for name in reversed(CURRICULUM_RUNS)
+                                             if name == CURRICULUM_RUNS[0] or os.path.isdir(os.path.join(self.out, "runs", name)))
         self.setup = load_setup(os.path.join(self.out, "setup.json"))
         self.steps = self.setup["steps"]
         self.seeds = list(seeds or self.setup["seeds"])
@@ -101,9 +110,13 @@ class Results:
         self.first_task = next(chain for chain in self.stages if chain in TASKS)
         self._records, self._states = {}, {}
 
+    def run(self, job):
+        """The job as its folder is named: the curriculum runs are those chosen for this report."""
+        return (self.curriculum,) + tuple(job[1:]) if job[0] == "protoaction" else job
+
     def state(self, job):
         if job not in self._states:
-            self._states[job] = job_state(self.out, job)
+            self._states[job] = job_state(self.out, self.run(job))
         return self._states[job]
 
     def records(self, job):
@@ -111,7 +124,7 @@ class Results:
         if job not in self._records:
             records = []
             try:
-                with open(os.path.join(run_folder(self.out, *job), "evaluations.jsonl"), "r") as f:
+                with open(os.path.join(run_folder(self.out, *self.run(job)), "evaluations.jsonl"), "r") as f:
                     records = [record for record in map(json.loads, f) if record.get("complete", True)]
             except OSError:
                 pass
@@ -180,12 +193,33 @@ class Results:
                     collected.setdefault(steps, []).append(record["success_rate"])
         return sorted(collected.items())
 
-    def battery_curve(self, method):
+    def battery_curve(self, method, tasks=None):
+        """Sorted [(all steps spent, [mean success over the tasks of every seed that has the point])]; the tasks named, or all."""
         collected = {}
         for seed in self.seeds:
             for steps, values in self.battery_points(method, seed).items():
-                collected.setdefault(steps, []).append(float(np.mean(list(values.values()))))
+                collected.setdefault(steps, []).append(float(np.mean([values[task] for task in tasks or TASKS])))
         return sorted(collected.items())
+
+    def start_note(self):
+        """(tasks whose first point is marked in Figure 1, the note beside it): what the curriculum's networks do before the task is trained."""
+        return [TASKS[-1]], "before any\ntraining"
+
+    def task_axis(self):
+        """(label, length in steps) of the step axis of a task's own panel."""
+        return "Environment steps (millions)", self.steps["budget"]
+
+    def run_axis(self):
+        """(label, length in steps) of the axis with all steps of a run."""
+        return "All environment steps spent (millions)", len(TASKS) * self.steps["budget"]
+
+    def axes_note(self, tasks, letters):
+        """What the step axes of the ProtoAction method are, for the foot of the figure with the learning curves."""
+        axis_of = {}
+        for index, task in enumerate(tasks):
+            axis_of.setdefault("whole curriculum" if task == self.first_task else "steps of the task's own stage", []).append(letters[index])
+        axis_of["every step"] = [letters[len(tasks)]]
+        return "ProtoAction steps: " + ", ".join(f"({', '.join(panels)}) {axis}" for axis, panels in axis_of.items()) + "."
 
     def steps_until_learned(self, method, seed):
         """All steps spent until every task stands at LEARNED or more; None when that did not happen (yet)."""
@@ -217,15 +251,16 @@ def stage_cell(entry):
 
 
 def curve_table(title, note, curves, every):
-    """Markdown table of success against steps: one column per method, mean ± SD over seeds and their number."""
+    """Markdown table of success against steps: one column per method of the curves, mean ± SD over seeds and their number."""
     steps_seen = sorted({steps for curve in curves.values() for steps, _ in curve if steps % every == 0})
     if not steps_seen:
         return []
+    methods = [method for method in METHOD_ORDER if method in curves]
     lines = [f"**{title}**" + (f" ({note})" if note else ""), "",
-             "| Steps | " + " | ".join(METHOD_NAMES[method] for method in METHOD_ORDER) + " |", "|---|---|---|---|"]
+             "| Steps | " + " | ".join(METHOD_NAMES[method] for method in methods) + " |", "|---|" + "---|" * len(methods)]
     for steps in steps_seen:
         cells = []
-        for method in METHOD_ORDER:
+        for method in methods:
             values = dict(curves[method]).get(steps, [])
             cells.append(f"{mean_sd(values)} ({len(values)})" if values else "")
         lines.append(f"| {millions(steps)} | " + " | ".join(cells) + " |")
@@ -426,17 +461,47 @@ def final(args):
     return 1 if failed else 0
 
 
-def read_finals(results):
-    """{(method, task, variant, label): {seed: record}} of the final evaluations done so far."""
+def read_finals(results, goal="setup"):
+    """
+    {(method, task, variant, label): {seed: record}} of the final evaluations done so far.
+
+    The file of a seed has the runs of run.py. Curriculum runs of another kind bring their own final
+    evaluation (final.json in the run, with every goal test they measured); when the report is about
+    them, the curriculum runs of the file are kept under the method BEFORE.
+    """
     collected = {}
+    own = results.curriculum == CURRICULUM_RUNS[0]
     for seed in results.seeds:
         try:
             record = read_json(final_file(results.out, seed))
         except (OSError, json.JSONDecodeError):
-            continue
+            record = {"results": []}
         for entry in record["results"]:
-            collected.setdefault((entry["method"], entry["task"], entry["variant"], entry["label"]), {})[seed] = entry
+            method = BEFORE if entry["method"] == "protoaction" and not own else entry["method"]
+            collected.setdefault((method, entry["task"], entry["variant"], entry["label"]), {})[seed] = entry
+        if own:
+            continue
+        try:
+            record = read_json(os.path.join(run_folder(results.out, results.curriculum, None, seed), "final.json"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        native = action_mode_of(results.setup)
+        for entry in record["results"]:
+            if entry["goal"] != goal or entry["actions"] != native:
+                continue
+            other = next((each for each in record["results"]
+                          if each["goal"] == goal and each["task"] == entry["task"] and each["actions"] != native), None)
+            entry = dict(entry, method="protoaction", seed=seed, variant="native", label="the networks at the end of the curriculum")
+            if other:
+                entry["other_actions"] = {key: other[key] for key in ("actions", "success_rate", "successes", "episodes", "primitives_finished_pct",
+                                                                    "mean_position_error", "mean_rotation_error_deg")}
+            collected.setdefault(("protoaction", entry["task"], "native", entry["label"]), {})[seed] = entry
     return collected
+
+
+def action_mode_of(setup):
+    from myGym.protoaction.evaluate import action_mode
+    return action_mode(setup)
 
 
 # ----------------------------------------------------------------------------- statistics
@@ -511,68 +576,100 @@ def draw_curve(ax, method, curve, start_marker=False):
                 markeredgewidth=2, linestyle="none", zorder=4, clip_on=False)
 
 
-def figure_learning_curves(results, path):
-    """Figure 1: success on each task and over the battery, three methods, mean ± SD over seeds."""
+def shown(tasks, methods):
+    """The tasks and methods a figure shows, in the order of the experiment; all of them when none are named."""
+    return ([task for task in TASKS if task in (tasks or TASKS)], [method for method in METHOD_ORDER if method in (methods or METHOD_ORDER)])
+
+
+def figure_learning_curves(results, path, tasks=None, methods=None):
+    """
+    Figure 1: success on each task and over the battery, the methods as lines, mean ± SD over seeds.
+    With tasks or methods named, only those are drawn, and the last panel has the mean of the tasks drawn.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    tasks, methods = shown(tasks, methods)
     seeds = len(results.seeds)
-    fig, axes = plt.subplots(1, 4, figsize=(17, 4.4), sharey=True)
-    for index, (ax, task) in enumerate(zip(axes, TASKS)):
-        for method in METHOD_ORDER:
-            draw_curve(ax, method, results.task_curve(method, task), start_marker=method == "protoaction" and task == TASKS[-1])
-        style_axes(ax, f"({'abc'[index]}) {task}", ylabel="Success rate (%)" if index == 0 else None)
-    for method in METHOD_ORDER:
-        draw_curve(axes[3], method, results.battery_curve(method))
-    style_axes(axes[3], "(d) Battery: mean of the three tasks", xlabel="All environment steps spent (millions)")
+    letters = "abcdefgh"
+    marked, start_text = results.start_note()
+    fig, axes = plt.subplots(1, len(tasks) + 1, figsize=(4.25 * (len(tasks) + 1), 4.4), sharey=True)
+    for index, (ax, task) in enumerate(zip(axes, tasks)):
+        for method in methods:
+            draw_curve(ax, method, results.task_curve(method, task), start_marker=method == "protoaction" and task in marked)
+        style_axes(ax, f"({letters[index]}) {task}", xlabel=results.task_axis()[0], ylabel="Success rate (%)" if index == 0 else None)
+    last = axes[len(tasks)]
+    for method in methods:
+        draw_curve(last, method, results.battery_curve(method, tasks), start_marker=method == "protoaction" and set(tasks) <= set(marked))
+    style_axes(last, f"({letters[len(tasks)]}) " + ("Battery: mean of the three tasks" if tasks == list(TASKS) else f"Mean of {' and '.join(tasks)}"),
+               xlabel=results.run_axis()[0])
     budget = results.steps["budget"] / 1e6
     # the whole budget on every axis, also while the runs are under way
-    for ax, length in zip(axes, [budget] * len(TASKS) + [len(TASKS) * budget]):
+    for ax, length in zip(axes, [results.task_axis()[1] / 1e6] * len(tasks) + [results.run_axis()[1] / 1e6]):
         ax.set_xlim(-0.03 * length, 1.03 * length)
-    for boundary in (budget, 2 * budget):
-        axes[3].axvline(boundary, color=AXIS, linewidth=0.8, linestyle=(0, (2, 3)), zorder=1)
-    for index, task in enumerate(TASKS):
-        # which task classical PPO and MultiPPO from scratch are training in this third of the axis
-        axes[3].text((index + 0.5) * budget, 99, f"{task}", ha="center", va="top", fontsize=8.5, color=INK_SECONDARY)
-    before = dict(results.task_curve("protoaction", TASKS[-1])).get(0)
-    if before:
-        axes[2].annotate("before any\ntraining", xy=(0, float(np.mean(before))), xytext=(12, 8), textcoords="offset points",
-                         fontsize=8.5, color=INK_SECONDARY, va="bottom")
-    from matplotlib.lines import Line2D
-    handles = [Line2D([], [], label=METHOD_NAMES[method], solid_capstyle="round", **LINE[method]) for method in METHOD_ORDER]
-    fig.legend(handles=handles, loc="upper center", ncol=3, frameon=False, fontsize=10, bbox_to_anchor=(0.5, 1.0), handlelength=3.2)
+    if set(methods) - {"protoaction"}:
+        for boundary in (budget, 2 * budget):
+            last.axvline(boundary, color=AXIS, linewidth=0.8, linestyle=(0, (2, 3)), zorder=1)
+        for index, task in enumerate(TASKS):
+            # which task classical PPO and MultiPPO from scratch are training in this third of the axis
+            last.text((index + 0.5) * budget, 99, f"{task}", ha="center", va="top", fontsize=8.5, color=INK_SECONDARY)
+    noted = next((task for task in tasks if task in marked), None)          # the note stands in one panel, the marker in each
+    before = dict(results.task_curve("protoaction", noted)).get(0) if noted else None
+    if before and "protoaction" in methods:
+        high = float(np.mean(before)) > 50       # a line that starts high goes on beside its first point: the note goes below it
+        axes[tasks.index(noted)].annotate(
+            f"{start_text} on {noted}" if high else start_text, xy=(0, float(np.mean(before))),
+            xytext=(14, -46) if high else (12, 8), textcoords="offset points", fontsize=8.5, color=INK_SECONDARY, va="top" if high else "bottom",
+            arrowprops=dict(arrowstyle="-", color=AXIS, linewidth=0.8, shrinkA=0, shrinkB=7) if high else None)
+    if len(methods) > 1:
+        from matplotlib.lines import Line2D
+        handles = [Line2D([], [], label=METHOD_NAMES[method], solid_capstyle="round", **LINE[method]) for method in methods]
+        fig.legend(handles=handles, loc="upper center", ncol=len(handles), frameon=False, fontsize=10, bbox_to_anchor=(0.5, 1.0), handlelength=3.2)
+    else:
+        fig.text(0.5, 0.985, METHOD_NAMES[methods[0]], ha="center", va="top", fontsize=10.5, color=INK)      # one line: its name, no legend
     fig.text(0.5, 0.005, f"Mean of {seeds} seed{'s' if seeds != 1 else ''} ± 1 SD; {results.setup['evaluation']['episodes']} stored evaluation scenes per point. "
-             f"ProtoAction steps: (a) whole curriculum, (b, c) steps of the task's own stage, (d) every step.",
-             ha="center", fontsize=8.5, color=INK_SECONDARY)
+             + (results.axes_note(tasks, letters) if "protoaction" in methods else ""), ha="center", fontsize=8.5, color=INK_SECONDARY)
     fig.tight_layout(rect=(0, 0.035, 1, 0.93))
     fig.savefig(path, dpi=170, facecolor="white")
     plt.close(fig)
     return path
 
 
-def figure_steps_per_protoaction(results, path):
+def figure_steps_per_protoaction(results, path, tasks=None, methods=None):
     """
     Steps spent in each ProtoAction during an evaluation episode, over training: the stacked bars of
-    myGym's visualize_results.py ("Subgoal steps over episode"), one panel per task and method.
+    myGym's visualize_results.py ("Subgoal steps over episode"), one panel per task and method
+    (those named, or all).
     """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    tasks, methods = shown(tasks, methods)
     limit = results.setup["simulator"]["max_episode_steps"]
     every = results.steps["every"]
-    fig, axes = plt.subplots(len(TASKS), len(METHOD_ORDER), figsize=(16, 3.5 * len(TASKS)), sharey=True, squeeze=False)
-    for row, task in enumerate(TASKS):
+    from matplotlib.patches import Patch
+    used = [name for name in PRIMITIVE_COLOURS if any(name in primitive_names(task) for task in tasks)]
+    handles = [Patch(facecolor=PRIMITIVE_COLOURS[name], edgecolor="white", label=name) for name in used] if set(methods) - {"ppo"} else []
+    if "ppo" in methods:
+        handles.append(Patch(facecolor=GREY, edgecolor="white", label=WHOLE_TASK))
+    handles.append(Patch(facecolor="white", edgecolor=AXIS, label="unused steps"))
+    width_of_figure = max(16 / 3 * len(methods), 9.0)
+    legend_rows = 1 if width_of_figure >= 15 or len(handles) <= 5 else 2
+    height_of_figure = 3.5 * len(tasks) + 0.3 * (legend_rows - 1)
+    fig, axes = plt.subplots(len(tasks), len(methods), figsize=(width_of_figure, height_of_figure), sharey=True, squeeze=False)
+    for row, task in enumerate(tasks):
         names = primitive_names(task)
-        for column, method in enumerate(METHOD_ORDER):
+        for column, method in enumerate(methods):
             ax = axes[row][column]
             collected = {}
             for seed in results.seeds:
                 for steps, record in results.task_points(method, task, seed).items():
                     if steps % every == 0:
                         collected.setdefault(steps, []).append(record["mean_steps_in_primitive"])
-            xs = sorted(collected)
+            most = max((len(values) for values in collected.values()), default=0)
+            xs = sorted(steps for steps, values in collected.items() if len(values) == most)     # the same seeds in every bar
             bottom = np.zeros(len(xs))
             width = 0.8 * every / 1e6
             if method == "ppo":
@@ -589,19 +686,17 @@ def figure_steps_per_protoaction(results, path):
             ax.bar(np.array(xs) / 1e6, 100 - bottom, bottom=bottom, width=width, color="white", edgecolor=AXIS, linewidth=0.8,
                    label="unused steps")
             style_axes(ax, f"{task} · {METHOD_NAMES[method]}", ylabel="Share of the episode limit (%)" if column == 0 else None,
-                       xlabel="Environment steps (millions)" if row == len(TASKS) - 1 else "")
+                       xlabel=results.task_axis()[0] if row == len(tasks) - 1 else "")
             if not xs:
                 ax.text(0.5, 0.5, "no evaluation yet", transform=ax.transAxes, ha="center", va="center", fontsize=9, color=INK_SECONDARY)
                 ax.set_xticks([])
-    from matplotlib.patches import Patch
-    handles = [Patch(facecolor=colour, edgecolor="white", label=name) for name, colour in PRIMITIVE_COLOURS.items()]
-    handles.append(Patch(facecolor=GREY, edgecolor="white", label=WHOLE_TASK))
-    handles.append(Patch(facecolor="white", edgecolor=AXIS, label="unused steps"))
-    fig.legend(handles=handles, loc="upper center", ncol=len(handles), frameon=False, fontsize=10, bbox_to_anchor=(0.5, 1.0))
-    fig.text(0.5, 0.004, f"Mean steps an evaluation episode spends in each ProtoAction, as a share of the limit of {limit} steps "
-             f"(mean over seeds and {results.setup['evaluation']['episodes']} stored scenes). A short bar means the task is solved quickly.",
-             ha="center", fontsize=8.5, color=INK_SECONDARY)
-    fig.tight_layout(rect=(0, 0.02, 1, 0.965))
+    fig.legend(handles=handles, loc="upper center", ncol=-(-len(handles) // legend_rows), frameon=False, fontsize=10, bbox_to_anchor=(0.5, 1.0))
+    wide = width_of_figure >= 15
+    fig.text(0.5, 0.004, f"Mean steps an evaluation episode spends in each ProtoAction, as a share of the limit of {limit} steps"
+             + (" " if wide else "\n") + f"(mean over seeds and {results.setup['evaluation']['episodes']} stored scenes; the steps every seed has). "
+             "A short bar means the task is solved quickly.", ha="center", fontsize=8.5, color=INK_SECONDARY)
+    below, above = (0.22 if wide else 0.42) / height_of_figure, (0.37 + 0.3 * (legend_rows - 1)) / height_of_figure
+    fig.tight_layout(rect=(0, below, 1, 1 - above))
     fig.savefig(path, dpi=150, facecolor="white")
     plt.close(fig)
     return path
@@ -609,16 +704,17 @@ def figure_steps_per_protoaction(results, path):
 
 # ----------------------------------------------------------------------------- myGym's own format
 
-def export_for_visualize_results(results, folder):
+def export_for_visualize_results(results, folder, tasks=None, methods=None):
     """
     Write the evaluations in the format of myGym's own trainings (train.json and evaluation_results.json
     per run), so that visualize_results.py can draw them: <folder>/<method>/<task>/seed_<n>/.
-    Returns the folders written, one per method and task.
+    Returns the folders written, one per method and task (those named, or all).
     """
+    tasks, methods = shown(tasks, methods)
     every, written = results.steps["every"], []
-    for method in METHOD_ORDER:
+    for method in methods:
         algo, reward_mode = METHODS[method]
-        for task in TASKS:
+        for task in tasks:
             group = os.path.join(folder, method, task)
             for seed in results.seeds:
                 points = {steps: record for steps, record in results.task_points(method, task, seed).items() if steps % every == 0}
@@ -672,21 +768,23 @@ def draw_with_visualize_results(results, written, folder):
     return pictures
 
 
-def overview_of_pictures(pictures, folder):
+def overview_of_pictures(pictures, folder, tasks=None, methods=None):
     """
     The pictures of visualize_results.py side by side: one image per kind ("goals", "train"), tasks
-    in rows and methods in columns. Returns the images written.
+    in rows and methods in columns (those named, or all). Returns the images written.
     """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.image as mpimg
     import matplotlib.pyplot as plt
 
+    tasks, methods = shown(tasks, methods)
     written = []
-    for kind, size in (("goals", (19.5, 15.0)), ("train", (21.0, 18.0))):
+    for kind, cell in (("goals", (6.5, 5.0)), ("train", (7.0, 6.0))):
+        size = (cell[0] * len(methods), cell[1] * len(tasks))
         found = {}
-        for method in METHOD_ORDER:
-            for task in TASKS:
+        for method in methods:
+            for task in tasks:
                 path = next((picture for picture in pictures
                              if os.path.basename(picture).startswith(f"{method}_") and f"_{task}_" in os.path.basename(picture)
                              and picture.endswith(f"_{kind}.png")), None)
@@ -694,9 +792,12 @@ def overview_of_pictures(pictures, folder):
                     found[(task, method)] = path
         if not found:
             continue
-        fig, axes = plt.subplots(len(TASKS), len(METHOD_ORDER), figsize=size, squeeze=False)
-        for row, task in enumerate(TASKS):
-            for column, method in enumerate(METHOD_ORDER):
+        grid = [[(task, method) for method in methods] for task in tasks]
+        if len(methods) == 1:
+            grid, size = [[(task, methods[0]) for task in tasks]], (cell[0] * len(tasks), cell[1])      # one method: its tasks side by side
+        fig, axes = plt.subplots(len(grid), len(grid[0]), figsize=size, squeeze=False)
+        for row, cells in enumerate(grid):
+            for column, (task, method) in enumerate(cells):
                 ax = axes[row][column]
                 ax.set_axis_off()
                 if (task, method) in found:
@@ -707,7 +808,7 @@ def overview_of_pictures(pictures, folder):
                     ax.set_title(f"{task} · {METHOD_NAMES[method]}{note}", fontsize=13, color=INK, loc="left")
         fig.tight_layout()
         path = os.path.join(folder, f"visualize_results_{kind}_overview.png")
-        fig.savefig(path, dpi=110, facecolor="white")
+        fig.savefig(path, dpi=110, facecolor="white", bbox_inches="tight", pad_inches=0.15)     # the titles above the pictures stay whole
         plt.close(fig)
         written.append(path)
     return written
@@ -736,6 +837,10 @@ def report(args):
               + ("Evaluation episodes act with actions sampled from the policy, as in training and in myGym's own evaluation "
                  "(the sampling is seeded by the scene)." if setup["evaluation"].get("actions", "mean") == "sampled"
                  else "Evaluation episodes act with the mean action of the policy."), ""]
+    pose_steps = results.curriculum != CURRICULUM_RUNS[0]
+    if pose_steps:
+        from myGym.protoaction import rotate_report
+        lines += rotate_report.note(results)
     unfinished = [job_name(job) for job in all_jobs(setup, results.seeds) if (results.state(job) or {}).get("status") != "done"]
     if unfinished:
         lines += [f"**Not final: {len(unfinished)} of {len(all_jobs(setup, results.seeds))} runs are not finished** "
@@ -796,6 +901,16 @@ def report(args):
         until = (millions(np.mean(got)) + (f" ± {millions(np.std(got, ddof=1))}" if len(got) > 1 else "")
                  + f" ({len(got)} of {len(results.seeds)} seeds)") if got else f"not reached (0 of {len(results.seeds)} seeds)"
         lines.append(f"| {METHOD_NAMES[method]} | " + " | ".join(cells) + f" | {until} | {NETWORKS_STORED[method]} | {REWARDS_BY_HAND[method]} |")
+    earlier = {task: {seed: record["success_rate"] for key, records in finals.items() if key[:3] == (BEFORE, task, "native")
+                      for seed, record in records.items()} for task in TASKS}
+    if all(earlier.values()):
+        before_runs = Results(out, seeds, curriculum=CURRICULUM_RUNS[0])
+        shared = set.intersection(*(set(earlier[task]) for task in TASKS))
+        got = [value for value in (before_runs.steps_until_learned("protoaction", seed) for seed in results.seeds) if value is not None]
+        lines.append(f"| *{BEFORE_NAME}* | " + " | ".join(mean_sd(list(earlier[task].values()), 1) for task in TASKS)
+                     + f" | {mean_sd([float(np.mean([earlier[task][seed] for task in TASKS])) for seed in shared], 1)} | "
+                     + (f"{millions(np.mean(got))} ({len(got)} of {len(results.seeds)} seeds)" if got else f"not reached (0 of {len(results.seeds)} seeds)")
+                     + f" | {NETWORKS_STORED['protoaction']} | {REWARDS_BY_HAND['protoaction']} |")
     scenes_note = (f"{setup['evaluation']['final_episodes']} stored scenes, final networks" if on_final_scenes
                    else f"the last checkpoint evaluation on {setup['evaluation']['episodes']} stored scenes where the final evaluation is not done yet")
     lines += ["", f"Success rate in %, mean ± SD over seeds ({scenes_note}), after {millions(steps['total'])} environment steps per seed. "
@@ -878,6 +993,9 @@ def report(args):
             lines.append(f"| {seed} | " + " | ".join(cells) + " |")
         lines.append("")
 
+    if pose_steps:
+        lines += rotate_report.both_goals(results)
+
     # --- figures
     figure1 = figure_learning_curves(results, os.path.join(folder, "figure1_learning_curves.png"))
     figure2 = figure_steps_per_protoaction(results, os.path.join(folder, "figure2_steps_per_protoaction.png"))
@@ -886,6 +1004,11 @@ def report(args):
               "pretrained submodules, on the same robot, objects and tasks. (a–c) Success on each task. (d) Mean success over the three "
               "tasks against all environment steps spent.", "", f"![Figure 2](figure2_steps_per_protoaction.png)", "",
               "Figure 2. Steps an evaluation episode spends in each ProtoAction over training (the stacked bars of `visualize_results.py`).", ""]
+    if pose_steps:
+        rotate_report.figure_before_and_now(results, os.path.join(folder, "figure3_rotate_before_and_now.png"))
+        lines += ["![Figure 3](figure3_rotate_before_and_now.png)", "",
+                  "Figure 3. The tasks with Rotate over all steps of the curriculum run: the runs before (Rotate commands joint targets) and "
+                  "the runs of this report (Rotate commands pose steps), the latter also read with the looser goal test.", ""]
     pictures = []
     if not args.no_mygym_plots:
         written = export_for_visualize_results(results, os.path.join(folder, "mygym_format"))

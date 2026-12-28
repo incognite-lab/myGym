@@ -40,13 +40,26 @@ class Oraculum:
         if "absolute" in self._robot_action:
             reward_name = env.env.unwrapped.reward.network_name
             reward_params = env.env.unwrapped.reward.params
+            robot = env.env.unwrapped.robot
+            goal_state = env.env.unwrapped.reward.last_result["goal_state"]
             #print(f"Current reward: {reward_name} with params {reward_params}")
-            action[:3] = env.env.unwrapped.reward.last_result["goal_state"][:3]
+            action = np.array(action)   # a copy: the caller's array is left as it is
+            if len(action) == 7 + robot.gjoints_num:
+                # the action of an earlier turning step: back to position and gripper
+                action = np.concatenate([action[:3], action[7:]])
+            action[:3] = goal_state[:3]
             gripper_state = reward_params["gripper"]
-            gripper_values = env.env.unwrapped.robot.gripper_dict[gripper_state]
+            gripper_values = robot.gripper_dict[gripper_state]
             #print(f"Oraculum setting gripper to {gripper_state} with values {gripper_values}")
             action[-len(gripper_values):] = gripper_values
             #print(f"Approach phase, setting gripper to {gripper_state}: {gripper_values}")
+            if reward_params.get("rot") and len(goal_state) >= 7:
+                # A protoaction that turns the object (Rotate, Transform): the position alone leaves
+                # the object as it was turned when it was grasped. Command the goal's orientation
+                # too: Robot.apply_action_absolute takes position, orientation of the held object
+                # (quaternion) and gripper, and turns the orientation into the gripper's own with
+                # the offset it stored at the grasp.
+                action = np.concatenate([action[:3], np.asarray(goal_state[3:7], dtype=float), action[3:]])
 
 
         else:

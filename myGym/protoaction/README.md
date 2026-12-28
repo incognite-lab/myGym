@@ -46,7 +46,7 @@ On this machine (12 logical CPUs, 16 GB) the 49 trainings run 12 at a time. The 
 52 h 10 min for the 315 M steps with their evaluations (about 1,680 steps per second in all), and
 `final` took two hours more with seven processes.
 
-Tests: `python unittest/test_protoaction.py` (eleven groups in parallel, about a minute and a half, 10 GB of memory; 50 tests).
+Tests: `python unittest/test_protoaction.py` (thirteen groups in parallel, 10 GB of memory; 61 tests; `--serial` runs one group after another in about 13 minutes and 1.5 GB).
 
 ## What every method shares
 
@@ -162,6 +162,23 @@ spent, with the tasks learned in the order AGM, AGR, AGMR.
   holding constraint pulled it back towards its untilted orientation (it followed about 40 % of a
   turn of the gripper), and an object that was not upright jumped when grasped.
 - `stable_baselines_mygym/multi_ppo_SB3.py`: `frozen_models`.
+
+Added on 27 Dec 2026, after the main runs (see "Rotate after the main runs" below; the main runs
+did not have these):
+
+- `envs/rewards.py`: every protoaction now starts from the state it takes over (`_start_stage`).
+  Before, the first step of Move or Rotate was compared with the last distance of the stage before
+  it, which measures something else (gripper to object), and got a one-off reward of about minus
+  the whole way to the target. A protoreward may name a `tolerance`, an `error_cost` and a
+  `goal_bonus` (described at `UniversalReward.calculate`).
+- `envs/relative.json`, `relative_right.json`, `relative_top.json`, `protorewards.json`: `rotate`
+  and `transform` have `"tolerance": {"position": 0.05, "orientation_deg": 12}, "error_cost": 0.01,
+  "goal_bonus": 5`. The other protorewards and the other files (`absolute.json`, `all.json`,
+  `temporal.json`, `protorewards_absolute.json`) are as they were.
+- `oraculum.py`: in a turning protoaction the oraculum commands the orientation of the target, not
+  only its position.
+- `configs/AGR_predicates.json`, `configs/AGMR_predicates.json`: the first shipped configs with
+  Rotate, for `test.py -ct oraculum` and `unittest/test_oraculum_configs.py`.
 
 ## The pilot (P1) and how it is read
 
@@ -318,19 +335,270 @@ it is a change of the document's plan and was not run.
 the goal test of 5 cm and 12°, so expectations 2 and 3 cannot be judged from these runs. The
 pilot's rule looked only at classical PPO on AGR and kept the budget because that curve was flat.
 
+## Rotate after the main runs (27 Dec 2026)
+
+**Why Rotate stayed at the floor.** From the stored evaluation episodes of the main runs and from
+replays of their networks:
+
+- The chains do get to Rotate (91 % of the AGR episodes at the end of the curriculum's AGR stage)
+  and the object stays in the gripper. Then the network wanders. It takes over at 23 cm and 38°
+  from the target and ends at 13 cm and 28°; within 5 cm in 11 % of the episodes, within 12° in
+  17 %, both in 7 %. It passes through the tolerances without staying (5 cm touched in 34 % of
+  replayed episodes, 12° in 50 %) and is at the same place after 100 steps as after 800. The
+  plateau was there after 0.5 M steps of the stage and did not move in 5 M.
+- The reward of Rotate was the bare change of two distances, metres plus radians of the half
+  angle. Summed over an episode that is "error at the start minus error at the end", whatever
+  happens in between: wandering costs nothing, staying at the target earns nothing, and 1 cm
+  counts as much as 1.15°, where the goal test allows 5 cm and 12°.
+- Rotate counted as done at "85 % of the way" on a scale that was not its own (the reach of
+  Approach for the position), not at the tolerances of the goal test.
+- The first step of Move and of Rotate got a one-off reward of -0.1 to -0.2 (see "What was changed
+  in the simulator").
+- The oraculum could not turn anything: it commanded the target position only. 0 of 20 scenes of
+  AGR and of AGMR, the object ending 43° and 57° off, so no check with the oraculum could say
+  whether a chain with Rotate is feasible. The scripted controller of this package, which commands
+  the orientation, solves 18 and 19 of 20.
+
+**What was changed.** The list is in "What was changed in the simulator". In the new reward of
+Rotate (and Transform) the two errors are counted in tolerances (5 cm of position is worth as much
+as 12° of turn), every step costs 0.01 per tolerance that is left, coming within both tolerances
+pays 5 once, and the protoaction is done exactly when the object is within both tolerances; with
+a goal test in the task, its numbers are the tolerances. The position is still measured to the
+target, not to the place where Rotate starts: in AGR Rotate also has to carry the object there.
+With the changed oraculum both new configs pass (`AGR_predicates.json` 19 of 20 and
+`AGMR_predicates.json` 20 of 20 with `test.py -ct oraculum`, 5 of 5 each with
+`unittest/test_oraculum_configs.py`). For the thirteen shipped configs the oraculum can run, seeded
+episodes are the same step for step before and after the change (same motion, stages and outcome);
+only the reward of the first step of each stage differs.
+
+One caution for training all networks at once: the cost makes the steps of an unlearned Rotate
+worth about -0.08 each, and the network before it sees that through the value of the state it
+hands over. While Rotate is being learned, keep the networks before it frozen, as the AGR stage
+does.
+
+**A fault in MultiPPO's rollout buffer (found by a second session, confirmed here; repaired on 28 Dec, see the next section).**
+`stable_baselines_mygym/buffersSB3.py`, `RolloutBuffer.get()`, is called once per PPO epoch. Each
+call sorts the samples by the network that owned the step, but the list of owners itself is never
+sorted, so from the second epoch on the same reordering is applied to samples that are already
+sorted. When a rollout holds one episode from its start, nothing happens. When it holds the end of
+one episode and the start of the next, which is every rollout after the first success, samples go
+to the wrong network in nine of ten epochs. Measured with the real class on a 1024-step rollout:
+0 / 228 / 226 / 227 samples in epochs 1 to 4 for "end of one episode, then the next from its
+start"; 0 / 512 / 490 / 643 for four short episodes. In the AGR stage that means: Rotate is trained
+on the steps of Approach and Grasp and loses as many of its own. All MultiPPO numbers of the main
+runs were obtained with this fault; classical PPO has one network and is not touched by it. The
+more often a chain succeeds, the more episodes a rollout holds and the larger the mix-up. Whether
+this is what made the last stage undo part of the curriculum was not tested.
+
+## Rotate: where the fault was (27 to 28 Dec 2026)
+
+**The new reward alone did not help.** Rotate was trained for 1 M steps behind the frozen Approach
+and Grasp of two curriculum runs (seeds 1 and 4), with the old and the new reward and with the
+rollout buffer as it was and repaired. Success on the 50 stored scenes of AGR: old reward 8 %
+(buffer as it was) and 4 % (repaired), new reward 7 % and 10 %; AGMR 6 % (old reward) and 4 %
+(new). Position and rotation errors at the end stayed at 10 to 14 cm and 21 to 33°. Results:
+`trained_models/protoaction/rotate_test_20261227/`.
+
+**The search, one gate after another.** Scripts and results:
+`trained_models/protoaction/rotate_plan_20261227/` (`code/`, `checks/`, `gate5_batch1/`).
+
+- *How the learners command the robot.* The policy's numbers are used as they come out of the
+  network: `GymEnv._rescale_action` (`envs/gym_env.py`) is never called, the numbers are only
+  clipped at the bounds of the action space (`stable_baselines_mygym/on_policy_algorithm.py`). An
+  action is 10 joint targets in radians, 10 velocity limits (0.2 to 10) and 10 force limits (20 to
+  150), then the gripper joints. A network that starts at zero with a noise of 1 therefore asks for
+  the lowest force in every step (100 % of the steps of the stored networks, in all three
+  ProtoActions), the lowest velocity in 35 to 49 % of them, and joint targets beyond the upper
+  joint limit in 19 to 42 % (the lower one in 6 to 15 %); its noise on the joint targets is 0.9 rad. The observation has no jumps of the
+  quaternion sign.
+- *Can the robot reach the poses?* Yes. The oraculum solves 196 of 200 new scenes of AGR and 196
+  of 200 of AGMR (AGM 200 of 200). All failures have the target at the far edge of the target area
+  (y below -0.33: 26 of 30 solved, elsewhere 170 of 170), with three joints at their limits. The
+  size of the turn does not matter up to 90°. With the same scenes `tiago_dual` solves 80 of 100,
+  `tiago_dual_rotslide` 99 and `g1_rotslide` 100: another robot is not needed.
+- *Can the learners' action do it?* Yes. The joint targets of the oraculum, sent through the
+  33-number action, solve 97 of 100 scenes of AGR and of AGMR; also with the lowest force and with
+  velocity limits drawn the way the stored networks draw them (then in about 90 steps of Rotate
+  instead of 13). With a noise of 0.9 rad on the targets 87 to 88 are still solved, and with noise,
+  lowest force and drawn velocity limits together 72 (AGR) and 78 (AGMR). The stored networks
+  solve 4 to 12: what they have learned is the fault, not what the action allows.
+- *Tolerances.* With the stored networks the object is within 10 cm and 30° at some step of Rotate
+  in 56 % of the AGR episodes (main runs) and 77 % (the test runs above), against 8 and 10 % for
+  5 cm and 12°. A looser goal test would report much more; it does not make Rotate precise.
+- *Which change makes Rotate learnable?* Rotate alone, plain PPO of Stable-Baselines3 behind the
+  frozen Approach and Grasp, 1 M steps of Rotate, seeds 1 and 4, 50 stored scenes of AGR. See the
+  table in the next section.
+
+**The rollout buffer is repaired** (`stable_baselines_mygym/buffersSB3.py`, decided by the user on
+27 Dec): `RolloutBuffer.get()` now orders the owners together with the data, once per rollout, so
+every epoch hands every step to the network that owned it (test group `Buffer`). The MultiPPO
+numbers of the main runs were obtained before the repair.
+
+## Rotate with pose steps (`rotate_pose.py`, `rotate_report.py`)
+
+**Which change makes Rotate learnable** (the last gate of the search above). Success in % on the 50
+stored scenes of AGR with sampled actions, goal test 5 cm and 12°, by the steps Rotate was trained:
+
+| What the Rotate network commands | Seed | 0.25 M | 0.5 M | 0.75 M | 1 M | 1 M, mean actions |
+|---|---|---|---|---|---|---|
+| all 33 numbers, as in the main runs | 1 | 6 | 6 | 4 | 12 | 10 |
+| the same, and it sees the way to the goal | 1 | 20 | 38 | 46 | 66 | 58 |
+| 10 joint targets, velocity and force limits at their largest | 1 | 0 | stopped | | | |
+| steps of the joint targets (at most 0.03 rad), limits at their largest | 1 | 20 | 22 | 24 | 28 | 12 |
+| | 4 | 38 | stopped | | | |
+| steps of the gripper's pose (at most 1 cm and 0.05 rad) | 1 | 34 | 36 | 40 | 46 | 26 |
+| | 4 | 26 | 38 | 26 | 36 | 22 |
+| **steps of the gripper's pose, and it sees the way to the goal** | 1 | 92 | 96 | 96 | 94 | 94 |
+| | 4 | 88 | 90 | 92 | 92 | 92 |
+
+"The way to the goal" is 12 numbers added to the observation: where the object has to go and how it
+has to turn (goal minus actual position, and the turn as a rotation vector), in the frame of the
+world and in the frame of the gripper. Each change helps on its own (66 % after 1 M steps and still
+rising, and 36 to 46 %); together they give 88 to 92 % after 0.25 M steps. A likely reason, not
+tested further: without them the network has to work out from two poses what the difference between
+them is, and from 33 unscaled numbers which joint moves the object where. Two runs were stopped
+early to free the machine for the better variants. Results: `trained_models/protoaction/rotate_plan_20261227/gate5_batch1/`.
+
+**The module.** `rotate_pose.py` trains the last ProtoAction of a chain behind stored networks, with
+PPO of Stable-Baselines3. The network gives 6 numbers and the gripper joints, all between -1 and 1:
+a shift of the gripper of at most 1 cm and a turn of at most 0.05 rad per step. Inverse kinematics
+turns the new pose into joint targets; velocity and force limits are the largest the simulator
+allows. With `--errors` it sees the way to the goal. The stored networks act as they are (joint
+targets, as trained) and are not trained. Only Rotate was changed, as decided by the user on 27 Dec:
+Approach, Grasp and Move of the curriculum runs are kept.
+
+```
+python -m myGym.protoaction.rotate_pose --experiment trained_models/protoaction/<name> --seed 1 --errors              # Rotate of AGR alone
+python -m myGym.protoaction.rotate_pose --experiment trained_models/protoaction/<name> --seed 1 --errors --curriculum # the curriculum run from its AGR stage on
+python -m myGym.protoaction.rotate_report loose --out trained_models/protoaction/<name>                               # the other runs at the looser goal test
+python -m myGym.protoaction.experiment report --out trained_models/protoaction/<name>                                 # the report, with these runs
+python -m myGym.protoaction.rotate_report graphs --out trained_models/protoaction/<name>                              # the report's graphs for AGR and AGMR of these runs only
+```
+
+With `--curriculum` the module takes up the curriculum run of the seed where it left its AGM stage
+(networks, steps spent, left-over budget) and runs the stages AGR and AGMR by the rules of `run.py`:
+the same budget of the stages and of the whole run, a check of the stage every 124,928 steps,
+leaving at 80 % on two checks in a row with the unused steps moving on, all three tasks evaluated on
+their stored scenes at the same steps, records in the same files and form. The run is written to
+`runs/protoaction_pose/seed_<n>`; the curriculum runs in `runs/protoaction` are not changed. What
+differs from a curriculum run of `run.py`:
+
+- Rotate commands pose steps, sees the way to the goal and is trained by PPO alone.
+- All other networks stay as they were after the AGM stage, in both stages. The curriculum of
+  `run.py` trains all four networks in its last stage.
+- Steps are counted in the simulator, the steps of the stored networks included. A check is made
+  when the count passes its step, at most one rollout and its hand-overs later.
+- AGM has no network that changes, so it is evaluated once and keeps that result.
+- Every second evaluation of the whole run (every 999,424 steps), and every start and end of a
+  stage, is also read with the looser goal test of 10 cm and 30° (`evaluations_loose.jsonl`).
+- A run that was started again does not give exactly the numbers of one that was not: the inverse
+  kinematics of the simulator depends on what the process did before.
+
+`rotate_report graphs` draws the graphs of the report (learning curves, steps per ProtoAction, the
+pictures of `visualize_results.py`) for some tasks and methods only, with their numbers in
+`graphs.md`, into `report/<name>/`: without options the runs with pose steps alone on AGR and AGMR
+(`report/agr_agmr/`), with `--methods ppo,scratch,protoaction` the other methods beside them
+(`report/agr_agmr_with_ppo_scratch/`). `--tasks` chooses the tasks. The numbers are those of the
+goal test of the setup; `--both-goals` adds the looser one.
+
+With `--new-training [STEPS]` the step axis is the steps since the new training started, which is
+the start of each seed's AGR stage (`report/agr_agmr_first_5M/`; STEPS is the length shown, the
+budget of a task without it). This is the axis to use for runs that were stopped before the end of
+their curriculum. The axis has a point every 499,712 steps. A run evaluates at the fixed steps of the
+whole run and of its stages, and counted from the start of the new training these are not the same
+steps for every seed. Where a run has no evaluation of its own at a point, the report takes one made
+afterwards from the network the run stored at that step (`evaluations_later.jsonl` in the folder of
+the run, records in the form of the run's own, marked `"later": true`); where there is none either,
+the value is interpolated linearly between the evaluations around the point. `graphs.md` names the
+seeds for which either was done. A file `final_new_training_<STEPS>.json` in the folder of a run (the
+network stored after STEPS on the final scenes) gives the table of the final scenes.
+
+`experiment report` takes these runs as the ProtoAction method when the folder has them. The
+curriculum runs they go on from are then shown as "the runs before" (a row of Table 1, Table 3 and
+Figure 3). Table 3 has the final networks of every method at both goal tests; for the methods of
+`run.py` the looser reading comes from `rotate_report loose`, which runs the experiment's own final
+evaluation in `loose_goal/` (links to the same runs and scenes, the other goal test in its setup).
+
+**A first start, Rotate of AGR alone** (no stage rules, 28 Dec 00:25 to 01:27, stopped at 0.25 M
+steps to run the comparable protocol instead): AGR on 50 stored scenes went from 0.3 % to
+78.6 % (seeds 1 to 7: 94, 82, 62, 86, 80, 58, 88) at 5 cm and 12°, and from 14.0 % to 89.4 % at 10 cm
+and 30°. Kept in `trained_models/protoaction/rotate_plan_20261227/first_start_AGR_only/`.
+
+**The comparable runs (28 Dec 2026).** Seven seeds, started 01:29 from the frozen copy of the code in
+`trained_models/protoaction/rotate_plan_20261227/code_snapshot/` (the copy of 01:27; what was
+changed in the repository after it does not touch a run whose stored networks hand over: the
+handling of stored networks that never do, the layout of the report).
+
+**They were not run to the end of the curriculum.** All seven were stopped on 28 Dec at 09:31 to
+09:34, between 4.37 M and 5.25 M steps after the start of their AGR stage. Seeds 3, 5 and 6 were
+taken up again at 09:47 and stopped at 10:08 to 10:34, when each had stored its Rotate network of
+4,997,120 steps after that start (5.0 M, the budget of one task in the main experiment). What is
+reported is these first 5.0 M steps of the new training, at the goal test of 5 cm and 12° only. No
+run has a `final.json`; each can be taken up again from its `checkpoint.zip` and `state.json`
+(`rotate_plan_20261227/code/launch_curriculum.sh <seed> --errors`; `stop_at_5m.py` beside it is
+what stopped them).
+
+Success in %, seeds 1 to 7, then mean ± SD:
+
+| Task | Before the new training, 50 scenes | After 5.0 M steps, 50 scenes | After 5.0 M steps, 100 final scenes | The same with mean actions |
+|---|---|---|---|---|
+| AGR | 0.3 ± 0.8 | 92, 88, 66, 92, 86, 76, 88: **84.0 ± 9.6** | 95, 87, 73, 93, 91, 80, 90: **87.0 ± 7.9** | 81.1 ± 6.8 |
+| AGMR | 2.0 ± 2.3 | 90, 92, 68, 92, 90, 60, 80: **81.7 ± 13.0** | 89, 86, 66, 90, 89, 70, 79: **81.3 ± 9.9** | 69.9 ± 11.4 |
+
+- Rotate is learned within the first 0.5 M steps (AGR 83 %, AGMR 79 % at the first point of the
+  axis) and stays there: the curves are flat from 0.5 M to 5.0 M.
+- The curriculum runs these go on from ended at AGR 1.3 % and AGMR 2.6 % (their own final
+  evaluation, 100 scenes, after all 15 M steps).
+- Seeds 3 and 6 are the low ones. Their stored Approach, Grasp and Move networks are the limit, not
+  Rotate: AGM alone succeeds in 63 % and 64 % of the 100 final scenes in these seeds, and in 81 % to
+  89 % in the others.
+- Sampled actions do better than mean actions, most on AGMR.
+- Stages in these steps: AGR was left for AGMR after 0.25 M steps (seed 1), 0.37 M (seeds 2, 4, 5,
+  7) and 1.75 M (seed 6); seed 3 never reached 80 % twice in a row and stayed in AGR for all 5.0 M.
+  Only Rotate is trained in either stage, so the stage changes only the task Rotate sees in training.
+- Classical PPO and MultiPPO from scratch of the main experiment were trained with the old Rotate
+  (33 joint numbers, no way to the goal in the observation). They are not a like-for-like comparison
+  to these runs and are not drawn in these graphs.
+
+Graphs and numbers: `trained_models/protoaction/main_20261224/report/agr_agmr_first_5M/`
+(`graphs.md`; made with `rotate_report graphs --out trained_models/protoaction/main_20261224
+--new-training`). Evaluations made after the runs, with
+`rotate_plan_20261227/code/evaluate_stored.py` run on the frozen copy of the code (logs in
+`rotate_plan_20261227/later_evaluations/`):
+
+- AGR and AGMR on the 50 scenes at every 499,712 steps for seeds 1, 2, 5 and 7, whose own
+  evaluations lie between these steps. With them every seed has a measured value at every point of
+  the axis; nothing is interpolated.
+- AGM, AGR and AGMR on the 100 final scenes with the network of 5.0 M steps, all seven seeds
+  (`final_new_training_4997120.json` in the folder of each run).
+
+An evaluation made in a new process is not bit for bit the one the run would have made at that
+step (see above); seeds 3, 4 and 6 have the run's own evaluations at the points of the axis.
+
+The report of 26 Dec in `main_20261224/report/` (`report.md` and its figures) was made before these
+runs and is not redrawn. `experiment report` on that folder would now take the runs with pose
+steps, which were stopped early, as the ProtoAction method and write over it: copy it first.
+
+
 ## Files of an experiment folder
 
 ```
 setup.json, code.diff, curriculum.json, scenes/scenes_<chain>.json
 runs/<method>/<task>/seed_<n>/        ppo and scratch
 runs/protoaction/seed_<n>/            the curriculum, with stage_<k>_<chain>/ and initial/
+runs/protoaction_pose/seed_<n>/       the curriculum from its AGR stage on with pose steps (rotate_pose.py --curriculum);
+                                      also evaluations_loose.jsonl, episodes_loose.jsonl, fixed_evaluations.json, final.json;
+                                      made after a run from its stored networks: evaluations_later.jsonl, episodes_later.jsonl,
+                                      final_new_training_<steps>.json
     state.json          where the run is; "status": "done" when finished
     evaluations.jsonl   one line per evaluation: steps, stage, chain, success, steps per ProtoAction, errors
     episodes.jsonl      the episodes behind each line
     progress.log, monitor.csv (training episodes), <network>/steps_<n>.zip, final/ (for test.py -ptm)
     restart/            networks stored when the run stopped between evaluations to free memory
 final/seed_<n>.json     final evaluation and exchange test
+loose_goal/             the same final evaluation with the looser goal test (rotate_report.py loose)
 report/                 report.md, figures, the evaluations in myGym's format with visualize_results.py pictures
                         (and the pictures side by side: visualize_results_goals_overview.png, ..._train_overview.png)
+report/<name>/          the same graphs for some tasks and methods only (rotate_report.py graphs), with graphs.md
 status.md, launcher.log
 ```

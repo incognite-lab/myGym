@@ -1,0 +1,71 @@
+{
+    #Environment
+    "env_name"  :"Gym-v0",
+    "workspace" :"table_complex",
+    "engine"    :"pybullet",
+    "render"    :"opengl",
+    "seed"      :1,
+    "camera"    :0,
+    "gui"       :0,
+    "visualize" :0,
+    "visgym"    :0,
+    #Robot
+    "robot"         :"g1",
+    "robot_action"  :"joints_gripper",
+    "robot_init"    : "default",
+    "max_velocity"  :[0.2, 10.0],
+    "max_force"     :[20.0, 150.0],
+    "action_repeat" :1,
+    #Task
+    "task_type"             :"AGMR",
+    "natural_language"      :0,
+    // The cube is grasped on the table and brought to the pose of the target: a model without
+    // collisions that hangs above the table, turned by up to +-30, 30, 60 degrees about x, y, z.
+    "task_objects"          :[{"init":{"obj_name":"cube", "urdf_name":"cube_holes", "fixed":0, "rand_rot":0,
+                                        "sampling_area":[0.08,0.26,-0.42,-0.12,0.03,0.03]},
+                               "goal":{"obj_name":"target", "urdf_name":"cube_target", "fixed":1, "rand_rot":1,
+                                        "rot_range_deg":[30,30,60],
+                                        "sampling_area":[0.08,0.24,-0.36,-0.12,0.12,0.25]},
+                               "used_objects":[]}],
+    "predicates"            :[{"init":["GripperAt(cube): False", "GripperOpen(): True", "OnTop(cube,table): True"],
+                                "subgoal1": ["GripperAt(cube): True"],
+                                "subgoal2": ["GripperAt(cube): True", "IsHolding(cube): True"],
+                                "subgoal3": ["GripperAt(cube): True", "IsHolding(cube): True"],
+                                "goal":["GripperAt(cube): True", "IsHolding(cube): True"]}],
+    // Success: the cube within 5 cm of the target and within 12 degrees of its orientation.
+    // Rotate (envs/relative.json) is done at the same tolerances.
+    "goal_test"             : {"position": 0.05, "orientation_deg": 12},
+    // GripperAt holds within 10 cm of the object (the simulator's own distance is 2 cm)
+    "gripper_at_distance"   : 0.1,
+    "color_dict"            : {},
+    "used_objects"          : {"num_range": [0, 0],
+                               "obj_list": []},
+
+    // Observation
+    // actual_state options (pick one): "endeff_xyz", "endeff_6D" (robot end effector), "obj_xyz", "obj_6D", "vae", "yolact", "voxel" or "dope"
+    // goal_state options (pick one): "obj_xyz", "obj_6D", "vae", "yolact", "voxel" or "dope"
+    // additional_obs options (pick none/one/more): "joints_xyz", "joints_angles", "endeff_xyz", "endeff_6D", "touch", "distractor"
+    "observation"           : {"actual_state":"obj_6D", "goal_state":"obj_6D", "additional_obs":["endeff_6D","joints_angles","gjoints_angles","gjoints_states","init_6D"]},
+    #Distractor
+    "distractors"           : {"list":null, "moveable":1, "constant_speed":0, "movement_dims":3,
+                                       "movement_endpoints":[-0.3, 0.3, 0.4, 0.7, 0.1, 0.3]},
+    #Reward
+    "distance_type" :"euclidean",
+    "vae_path"      :null,
+    "yolact_path"   :null,
+    "yolact_config" :null,
+    #Train
+    "train_framework"   :"pytorch",
+    "algo"              :"multippo",
+    "num_networks"      :4,
+    "max_episode_steps" :1024,
+    "algo_steps"        :1024,
+    "steps"             :15000000,
+    "pretrained_model"  :null,
+    "multiprocessing"   :null,
+    #Evaluation
+    "eval_freq"     :500000,
+    "eval_episodes" :50,
+    #Saving and logging
+    "record"    :0
+    }

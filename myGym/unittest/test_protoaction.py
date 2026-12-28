@@ -10,10 +10,11 @@ Usage (from myGym/myGym, with the mygym conda environment):
     python3 unittest/test_protoaction.py Pure Scenes    # only the named groups
     python3 unittest/test_protoaction.py --serial       # one group after another, in this process
 
-Groups: Pure and Report (no simulator), Scenes, Controller, Networks, SingleRun, Curriculum, ResumeStored, ResumeAhead,
-Restarts, Final. All groups at the same time take about a minute and a half and 10 GB of memory.
+Groups: Pure, Buffer and Report (no simulator), Scenes, Controller, Networks, SingleRun, Curriculum, ResumeStored, ResumeAhead,
+Restarts, Final, RotatePose. All groups at the same time take 10 GB of memory; --serial takes about 13 minutes and 1.5 GB.
 """
 
+import copy
 import io
 import json
 import math
@@ -34,8 +35,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from myGym.protoaction import common, curriculum, experiment, run
 from myGym.protoaction.common import TASKS, SetupError, chain_arguments, load_setup, make_env, quiet, scene_of, scene_seed, set_chain
 
-GROUPS = ("Pure", "Report", "Scenes", "Controller", "Networks", "SingleRun", "Curriculum", "ResumeStored", "ResumeAhead",
-          "Restarts", "Final")
+GROUPS = ("Pure", "Buffer", "Report", "Scenes", "Controller", "Networks", "SingleRun", "Curriculum", "ResumeStored", "ResumeAhead",
+          "RotatePose", "Restarts", "Final")
 IDENTITY = [0.0, 0.0, 0.0, 1.0]
 
 # A whole experiment in a few hundred steps: episodes of 40 steps, a rollout of 64, a stage check
@@ -504,6 +505,56 @@ class Pure(unittest.TestCase):
 
 # ----------------------------------------------------------------------------- report
 
+class Buffer(unittest.TestCase):
+    """The rollout buffer of MultiPPO hands every step to the network that owned it, in every epoch."""
+
+    @staticmethod
+    def wrong_per_epoch(owners, epochs=4, batch_size=64, networks=3):
+        """Fill the buffer with steps whose observation is their owner; count the samples handed to another network."""
+        import gymnasium as gym
+        import torch
+        from myGym.stable_baselines_mygym.buffersSB3 import RolloutBuffer
+        box = gym.spaces.Box(-10, 10, (1,), np.float32)
+        buffer = RolloutBuffer(len(owners), box, box, device="cpu", gae_lambda=0.95, gamma=0.99, n_envs=1, num_models=networks)
+        buffer.reset()
+        for step, owner in enumerate(owners):
+            buffer.add(np.array([[float(owner)]], dtype=np.float32), np.zeros((1, 1), np.float32), np.zeros(1), np.array([step == 0]),
+                       torch.zeros(1), torch.full((1,), float(step)), np.array([owner]))
+        buffer.compute_returns_and_advantage(torch.zeros(1), np.array([False]))
+        counts, sizes, steps = [], [], []
+        for _ in range(epochs):
+            wrong, seen, got = 0, [0] * networks, []
+            for data, owner in buffer.get(batch_size):
+                wrong += int((data.observations.flatten().round().long() != owner).sum())
+                seen[owner] += len(data.observations)
+                got.extend(data.old_log_prob.flatten().tolist())
+            counts.append(wrong)
+            sizes.append(seen)
+            steps.append(sorted(got))
+        return counts, sizes, steps, buffer
+
+    def test_every_step_goes_to_its_network_in_every_epoch(self):
+        episode = [0] * 80 + [1] * 34
+        rollouts = {"one episode": episode + [2] * 910,
+                    "the end of one episode and the start of the next": [2] * 500 + episode + [2] * 410,
+                    "four short episodes": ((episode + [2] * 140) * 4 + [0] * 8),
+                    "a network without steps": [0] * 600 + [2] * 424}
+        for name, owners in rollouts.items():
+            with self.subTest(rollout=name):
+                counts, sizes, steps, buffer = self.wrong_per_epoch(owners)
+                self.assertEqual(counts, [0, 0, 0, 0])
+                expected = [owners.count(network) for network in range(3)]
+                self.assertEqual(sizes, [expected] * 4)
+                self.assertEqual(buffer.owner_sizes, expected)
+                # every step is handed out exactly once per epoch (the log probability carries its number)
+                self.assertEqual(steps, [[float(step) for step in range(len(owners))]] * 4)
+                # and the stored order is the order of the networks, each network's steps in the order of time
+                self.assertEqual(buffer.owners.flatten().tolist(), sorted(owners))
+                for network in range(3):
+                    inside = buffer.log_probs.flatten()[buffer.owners.flatten() == network]
+                    self.assertTrue(np.all(np.diff(inside) > 0))
+
+
 class Report(unittest.TestCase):
     """Curves, tables, statistics and figures, from an experiment folder written by hand (no simulator)."""
 
@@ -893,6 +944,167 @@ class Controller(unittest.TestCase):
         self.assertFalse(info["f"])
         self.assertGreater(steps_in_rotate, 1, "the rotate stage must not count as done at its first step")
         self.assertGreater(scale, 0.02, "the scale of the rotate stage is the turn that is left when it starts")
+
+    def reward_trace(self, chain, seed):
+        """
+        One episode of the scripted controller. For every step: the stage it belonged to, what the
+        reward reported, and how far the object was from the target after it.
+        """
+        from myGym.protoaction.controller import scripted_action
+        set_chain(self.env, self.setup, chain)
+        unwrapped = self.env.unwrapped
+        rows = []
+        with scene_seed(seed), quiet():
+            self.env.reset()
+            for _ in range(unwrapped.max_episode_steps):
+                owner = unwrapped.reward.owner
+                _, reward, terminated, truncated, info = self.env.step(scripted_action(self.env))
+                actual, goal = info["o"]["actual_state"], info["o"]["goal_state"]
+                rows.append({"owner": owner, "reward": reward, "result": dict(unwrapped.reward.last_result),
+                             "position": unwrapped.task.calc_distance(actual, goal),
+                             "rotation_deg": float(np.degrees(2 * unwrapped.task.calc_rot_quat(actual, goal)))})
+                if terminated or truncated:
+                    break
+        return rows, bool(terminated)
+
+    def test_rotate_is_done_at_the_tolerances_of_the_goal_test(self):
+        tolerance = self.setup["goal_test"]
+        for chain in ("AGR", "AGMR"):
+            rows, success = self.reward_trace(chain, 203)
+            turning = [row for row in rows if row["owner"] == len(chain) - 1]
+            self.assertTrue(success)
+            self.assertGreater(len(turning), 3)
+            for row in turning:
+                within = row["position"] <= tolerance["position"] and row["rotation_deg"] <= tolerance["orientation_deg"]
+                self.assertEqual(bool(row["result"]["arm_solved"]), within,
+                                 "Rotate is done exactly when the object is within both tolerances")
+            self.assertTrue(turning[-1]["result"]["arm_solved"])
+            self.assertFalse(any(row["result"]["arm_solved"] for row in turning[:-1]))
+
+    def test_rotate_reward_counts_in_tolerances_costs_the_error_and_pays_one_bonus(self):
+        from myGym.envs.rewards import Rewarder
+        tolerance = self.setup["goal_test"]
+        settings = Rewarder(self.env.unwrapped, self.env.unwrapped.task, "relative.json").protorewards_config["rotate"]
+        self.assertGreater(settings["error_cost"], 0)
+        self.assertGreater(settings["goal_bonus"], 0)
+
+        def error(row):   # in tolerances: 1 of position + 1 of orientation at the edge of the goal test
+            return row["position"] / tolerance["position"] + row["rotation_deg"] / tolerance["orientation_deg"]
+
+        for chain in ("AGR", "AGMR"):
+            rows, success = self.reward_trace(chain, 204)
+            first = next(index for index, row in enumerate(rows) if row["owner"] == len(chain) - 1)
+            turning = rows[first:]
+            self.assertTrue(success)
+            for row in turning:
+                self.assertAlmostEqual(row["result"]["arm_error_cost"], -settings["error_cost"] * error(row), places=6)
+            # the progress adds up to the error Rotate took over (after the step that switched to it)
+            # minus the error it ends with: its first step is rewarded for its own change only
+            progress = sum(row["result"]["arm_relative_reward"] for row in turning)
+            self.assertAlmostEqual(progress, error(rows[first - 1]) - error(turning[-1]), places=6)
+            self.assertLess(abs(turning[0]["result"]["arm_relative_reward"]), 1.0)
+            self.assertEqual([row["result"]["arm_goal_bonus"] for row in turning],
+                             [0.0] * (len(turning) - 1) + [float(settings["goal_bonus"])])
+            for row in rows[:first]:
+                self.assertEqual((row["result"]["arm_error_cost"], row["result"]["arm_goal_bonus"]), (0.0, 0.0),
+                                 "the other protorewards have no tolerance: no cost, no bonus")
+
+    def test_every_stage_starts_from_the_state_it_takes_over(self):
+        """
+        Move measures the object to the target, Grasp before it the gripper to the object. The first
+        step of Move used to be charged the difference of the two, about the whole way to the target.
+        """
+        rows, success = self.reward_trace("AGM", 203)
+        self.assertTrue(success)
+        first = next(index for index, row in enumerate(rows) if row["owner"] == 2)
+        carrying = rows[first:]
+        self.assertGreater(rows[first - 1]["position"], 0.1, "the target is not next to the object")
+        self.assertAlmostEqual(carrying[0]["result"]["arm_relative_reward"], rows[first - 1]["position"] - carrying[0]["position"], places=6)
+        self.assertLess(abs(carrying[0]["result"]["arm_relative_reward"]), 0.05)
+        self.assertAlmostEqual(sum(row["result"]["arm_relative_reward"] for row in carrying),
+                               rows[first - 1]["position"] - carrying[-1]["position"], places=6)
+        # Move names no tolerance: it is done at 85 % of the way, as before
+        threshold = self.env.unwrapped.reward.solved_threshold
+        for row in carrying:
+            self.assertEqual(bool(row["result"]["arm_solved"]), row["result"]["arm_progress"] >= threshold)
+
+    def test_tolerances_of_a_protoreward(self):
+        import math
+        from myGym.envs.rewards import Rewarder
+        set_chain(self.env, self.setup, "AGR")
+        unwrapped = self.env.unwrapped
+        reward, task = unwrapped.reward, unwrapped.task
+        own = {"position": 0.5, "orientation_deg": 90}
+        object_to_goal = (["actual_state"], ["goal_state"])
+        self.assertEqual(task.goal_test, {"position": 0.05, "orientation_deg": 12.0})
+        self.assertEqual(reward.stage_tolerance(own, True, *object_to_goal), (0.05, math.radians(12) / 2),
+                         "object to target: the numbers of the task's goal test")
+        self.assertEqual(reward.stage_tolerance(own, False, *object_to_goal), (0.05, None))
+        self.assertEqual(reward.stage_tolerance(own, True, ["additional_obs", "endeff_6D"], ["actual_state"]), (0.5, math.radians(90) / 2),
+                         "another pair of states: the numbers of the protoreward file")
+        goal_test, task.goal_test = task.goal_test, None
+        try:
+            self.assertEqual(reward.stage_tolerance(own, True, *object_to_goal), (0.5, math.radians(90) / 2), "no goal test")
+        finally:
+            task.goal_test = goal_test
+        # every protoreward file of myGym loads; files that cannot be used are refused with the reason
+        folder = os.path.dirname(sys.modules[Rewarder.__module__].__file__)
+        files = [name for name in sorted(os.listdir(folder)) if name.endswith(".json")
+                 and "approach" in json.load(open(os.path.join(folder, name)))]
+        self.assertIn("relative.json", files)
+        for name in files:
+            Rewarder(unwrapped, task, name)
+        with open(os.path.join(folder, "relative.json")) as f:
+            good = json.load(f)
+        self.assertEqual(good["rotate"]["tolerance"], {"position": 0.05, "orientation_deg": 12})
+        self.assertNotIn("tolerance", good["move"])
+        wrong = {"a turning protoreward without orientation": ("rotate", {"tolerance": {"position": 0.05}}),
+                 "a tolerance of zero": ("rotate", {"tolerance": {"position": 0, "orientation_deg": 12}}),
+                 "a cost without tolerance": ("move", {"error_cost": 0.01}),
+                 "a bonus without tolerance": ("move", {"goal_bonus": 1})}
+        with tempfile.TemporaryDirectory() as tmp:
+            for reason, (name, change) in wrong.items():
+                changed = copy.deepcopy(good)
+                changed[name].update(change)
+                path = os.path.join(tmp, "protorewards.json")
+                with open(path, "w") as f:
+                    json.dump(changed, f)
+                with self.assertRaises(ValueError, msg=reason):
+                    Rewarder(unwrapped, task, path)
+            changed = copy.deepcopy(good)
+            changed["move"]["tolerance"] = {"position": 0.03}      # allowed: Move needs no orientation
+            with open(path, "w") as f:
+                json.dump(changed, f)
+            Rewarder(unwrapped, task, path)
+
+    def test_oraculum_commands_the_orientation_while_turning(self):
+        """
+        test.py -ct oraculum drives the robot to the goal position of the active protoaction. In a
+        turning protoaction it must command the target's orientation too, or no chain with Rotate
+        can pass the check; elsewhere its actions stay position and gripper.
+        """
+        from myGym import oraculum
+        unwrapped = self.env.unwrapped
+        gripper = unwrapped.robot.gjoints_num
+        oracle = oraculum.Oraculum(self.env, None, self.mode, None, None)
+        for chain, turning in (("AGR", True), ("AGMR", True), ("AGM", False)):
+            set_chain(self.env, self.setup, chain)
+            solved = 0
+            for seed in (203, 204, 205):
+                with scene_seed(seed), quiet():
+                    _, info = self.env.reset()
+                    action, lengths = None, set()
+                    for t in range(unwrapped.max_episode_steps):
+                        action = oracle.perform_oraculum_task(t, self.env, action, info)
+                        if t > 0:
+                            self.assertEqual(len(action), (7 if unwrapped.reward.params["rot"] else 3) + gripper)
+                            lengths.add(len(action))
+                        _, _, terminated, truncated, info = self.env.step(action)
+                        if terminated or truncated:
+                            break
+                solved += bool(terminated)
+                self.assertEqual(lengths, {3 + gripper, 7 + gripper} if turning else {3 + gripper})
+            self.assertGreaterEqual(solved, 2, f"{chain}: the oraculum solved {solved} of 3 scenes")
 
     def test_chains_are_solvable_and_repeatable_with_joint_control(self):
         """
@@ -1324,6 +1536,313 @@ class Final(TinyExperiment):
         self.assertIn("## Table 2. Exchanging ProtoAction networks", written)
         for name in ("figure1_learning_curves.png", "figure2_steps_per_protoaction.png"):
             self.assertGreater(os.path.getsize(os.path.join(self.folder, "report", name)), 20000)
+
+
+class RotatePose(TinyExperiment):
+    """Rotate with pose steps: the action, the last ProtoAction behind other networks, and runs of the module."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        from myGym.protoaction.rotate_pose import PoseSteps
+        cls.full = load_setup()
+        cls.env = make_env(chain_arguments(cls.full, "AGR", "multippo"))
+        cls.robot = cls.env.unwrapped.robot
+        cls.pose = PoseSteps(cls.env)
+        cls.joints, cls.fingers = cls.robot.joints_num, cls.robot.gjoints_num
+
+    @classmethod
+    def tearDownClass(cls):
+        with quiet():
+            cls.env.close()
+        super().tearDownClass()
+
+    def command(self, numbers, steps=20):
+        """Give the same pose step `steps` times in the scene 301. Returns (shift of the gripper in metres, its turn as a rotation vector)."""
+        from scipy.spatial.transform import Rotation
+        with scene_seed(301), quiet():
+            self.env.reset()
+            position, orientation = np.array(self.robot.get_position()), Rotation.from_quat(self.robot.get_orientation())
+            for _ in range(steps):
+                self.env.step(self.pose.motors(np.array(list(numbers) + [-1.0] * self.fingers)))
+            return (np.array(self.robot.get_position()) - position,
+                    (Rotation.from_quat(self.robot.get_orientation()) * orientation.inv()).as_rotvec())
+
+    def test_1_numbers_of_the_action(self):
+        self.assertEqual(self.pose.numbers, 6 + self.fingers)
+        self.assertEqual(self.pose.action_space().shape, (6 + self.fingers,))
+        with scene_seed(301), quiet():
+            self.env.reset()
+        low, high = self.env.action_space.low, self.env.action_space.high
+        still = self.pose.motors(np.zeros(self.pose.numbers))
+        self.assertEqual(still.shape, self.env.action_space.shape)
+        simulator = self.full["simulator"]
+        self.assertTrue(np.all(still[self.joints:2 * self.joints] == simulator["max_velocity"][1]))
+        self.assertTrue(np.all(still[2 * self.joints:3 * self.joints] == simulator["max_force"][1]))
+        opened = self.pose.motors(np.array([0.0] * 6 + [-1.0] * self.fingers))[3 * self.joints:]
+        closed = self.pose.motors(np.array([0.0] * 6 + [1.0] * self.fingers))[3 * self.joints:]
+        self.assertTrue(np.allclose(opened, low[3 * self.joints:]) and np.allclose(closed, high[3 * self.joints:]))
+        # numbers beyond -1 and 1 count as -1 and 1
+        self.assertTrue(np.allclose(self.pose.motors(np.full(self.pose.numbers, 7.0)), self.pose.motors(np.ones(self.pose.numbers))))
+        position, _ = self.pose.gripper_pose_after(np.array([1.0, -1.0, 0.5] + [0.0] * (3 + self.fingers)))
+        self.assertTrue(np.allclose(position - np.array(self.robot.get_position()), [0.01, -0.01, 0.005]))
+
+    def test_2_pose_steps_move_the_gripper_the_commanded_way(self):
+        shift, _ = self.command([1, 0, 0, 0, 0, 0])
+        self.assertGreater(shift[0], 0.10, "20 steps of 1 cm along x")
+        self.assertEqual(int(np.argmax(np.abs(shift))), 0)
+        shift, _ = self.command([0, 0, 1, 0, 0, 0])
+        self.assertGreater(shift[2], 0.10, "20 steps of 1 cm upwards")
+        self.assertEqual(int(np.argmax(np.abs(shift))), 2)
+        _, turn = self.command([0, 0, 0, 0, 0, 1])
+        self.assertGreater(turn[2], 0.5, "20 steps of 0.05 rad about the vertical axis")
+        self.assertEqual(int(np.argmax(np.abs(turn))), 2)
+
+    def test_3_rotate_is_solved_through_pose_steps_behind_other_networks(self):
+        """
+        Approach and Grasp act in the action of the stored networks (here by inverse kinematics), then
+        a controller that only follows the errors of the object solves Rotate through pose steps.
+        """
+        from scipy.spatial.transform import Rotation
+        from myGym.protoaction.rotate_pose import PoseStepPolicy, PoseSteps, last_protoaction_env
+        sim, robot, pose = self.env.unwrapped, self.robot, self.pose
+
+        class ByInverseKinematics:
+            def predict(self, observation, deterministic=False):
+                reward = sim.reward
+                params = reward.protoreward_params(reward.network_names[reward.owner])
+                joints = robot._calculate_joint_poses(list(reward.last_result["goal_state"][:3]))
+                return np.concatenate([joints, pose.fast, pose.strong, robot.gripper_dict[params["gripper"]]]), None
+
+        class FollowTheErrors:
+            def predict(self, observation, deterministic=False):
+                seen = sim._observation
+                actual, goal = np.array(seen["actual_state"], dtype=float), np.array(seen["goal_state"], dtype=float)
+                turn = (Rotation.from_quat(goal[3:7]) * Rotation.from_quat(actual[3:7]).inv()).as_rotvec()
+                closed = np.array(robot.gripper_dict["close"], dtype=float)
+                fingers = 2.0 * (closed - pose.gripper_low) / (pose.gripper_high - pose.gripper_low) - 1.0
+                return np.concatenate([np.clip(0.5 * (goal[:3] - actual[:3]) / pose.shift, -1, 1), np.clip(0.5 * turn / pose.turn, -1, 1), fingers]), None
+
+        before = ByInverseKinematics()
+        stage = last_protoaction_env(self.env, "AGR", {"approach": before, "grasp": before}, pose)
+        controller = FollowTheErrors()
+        self.assertEqual(stage.action_space.shape, (pose.numbers,))
+        for count, seed in enumerate((301, 302, 303), start=1):
+            with scene_seed(seed):
+                observation, _ = stage.reset()
+            self.assertEqual(sim.reward.current_network, 2, "Rotate is in charge after the reset")
+            self.assertEqual(len(observation), self.env.observation_space.shape[0])
+            start = np.degrees(2 * sim.task.calc_rot_quat(sim._observation["goal_state"], sim._observation["actual_state"]))
+            terminated = truncated = False
+            while not (terminated or truncated):
+                observation, reward, terminated, truncated, info = stage.step(controller.predict(observation)[0])
+            self.assertTrue(terminated and not info["f"], f"scene {seed}")
+            self.assertGreater(start, self.full["goal_test"]["orientation_deg"], "the object had to be turned")
+            self.assertEqual((stage.episodes, stage.solved, stage.not_handed_over), (count, count, 0))
+        self.assertGreater(stage.steps_before, 0)
+        self.assertLess(stage.steps_own, 3 * 100, "three scenes in fewer than 100 steps of Rotate each")
+        # in a chain, the network of pose steps gives the action of the motors
+        with scene_seed(301), quiet():
+            observation, _ = stage.reset()
+        chained = PoseStepPolicy(controller, pose)
+        self.assertTrue(np.allclose(chained.predict(observation)[0], pose.motors(controller.predict(observation)[0])))
+        # with the errors in the observation: the way to the goal in the world's frame, then in the gripper's
+        wide = PoseSteps(self.env, errors=True)
+        seen = sim._observation
+        added = wide.observation(observation)[len(observation):]
+        self.assertEqual(wide.observation_space(self.env.observation_space).shape[0], len(observation) + 12)
+        self.assertTrue(np.allclose(added[:3], np.array(seen["goal_state"][:3]) - np.array(seen["actual_state"][:3]), atol=1e-6))
+        self.assertAlmostEqual(float(np.linalg.norm(added[3:6])), 2 * sim.task.calc_rot_quat(seen["goal_state"], seen["actual_state"]), places=4)
+        for world, own in ((added[:3], added[6:9]), (added[3:6], added[9:12])):
+            self.assertAlmostEqual(float(np.linalg.norm(world)), float(np.linalg.norm(own)), places=5)
+
+    def module(self, out, *more):
+        environment = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+        return subprocess.run([sys.executable, "-m", "myGym.protoaction.rotate_pose", "--experiment", self.out, "--seed", "1", "--chain", "A",
+                               "--out", out, *more], cwd=common.PROJECT_ROOT, env=environment, capture_output=True, text=True)
+
+    def test_4_runs_of_the_module(self):
+        """
+        The module on the chain A of the tiny experiment (no network acts before Approach, so nothing
+        stored is needed): its records, a run that starts itself again after every slice, and a run
+        that starts from a stored network.
+        """
+        from myGym.protoaction import rotate_pose
+        self.assertEqual((self.steps["rollout"], self.steps["slice"], self.steps["every"], self.steps["budget"]), (64, 64, 128, 256))
+        folder = tempfile.mkdtemp(prefix="protoaction_test_")
+        try:
+            straight, restarted, continued = (os.path.join(folder, name) for name in ("straight", "restarted", "continued"))
+            done = self.module(straight)
+            self.assertEqual(done.returncode, 0, done.stderr[-3000:])
+            state = run.Records(straight).read_state()
+            self.assertEqual((state["status"], state["simulator_steps"], state["learner_steps"], state["steps_before"]), ("done", 256, 256, 0))
+            records = read_records(straight)
+            self.assertEqual([(r["total_steps"], r["kind"], r["chain"], r["actions"], r["goal"], r["goal_test"]) for r in records],
+                             [(steps, "evaluation", "A", "sampled", "setup", None) for steps in (0, 128, 256)]
+                             + [(256, "final", "A", mode, "setup", None) for mode in ("sampled", "mean")])
+            self.assertTrue(all(r["episodes"] == 2 and r["complete"] for r in records))
+            self.assertEqual(len(read_records(straight, "episodes.jsonl")), len(records))
+            for name in ("approach/steps_128.zip", "approach/steps_256.zip", "approach/final.zip", "checkpoint.zip", "final.json", "monitor.csv"):
+                self.assertTrue(os.path.isfile(os.path.join(straight, name)), name)
+            with open(os.path.join(straight, "final.json"), "r") as f:
+                final = json.load(f)
+            self.assertEqual(sorted(final["results"]["A"]["setup"]), ["mean", "sampled"])
+            self.assertEqual(self.module(straight).returncode, 0)                 # a finished run is left alone
+            self.assertEqual(len(read_records(straight)), len(records))
+            self.assertEqual(self.module(straight, "--noise", "0.5").returncode, 2, "a run is not continued with other settings")
+
+            done = self.module(restarted, "--restart-above-mb", "1")
+            self.assertEqual(done.returncode, 0, done.stderr[-3000:])
+            log = open(os.path.join(restarted, "progress.log")).read()
+            self.assertEqual([line.split("Going on from ")[1].split()[0] for line in log.splitlines() if "Going on from" in line], ["64", "128", "192"])
+            self.assertEqual(run.Records(restarted).read_state()["restarts"], 3)
+            # The same evaluations are made at the same steps. Their numbers are not compared: the inverse
+            # kinematics of the simulator depends on what the process did before, so a run that was started
+            # again does not move exactly as one that was not (two runs started again the same way do).
+            again = read_records(restarted)
+            self.assertEqual([(r["total_steps"], r["simulator_steps"], r["kind"], r["actions"]) for r in again],
+                             [(r["total_steps"], r["simulator_steps"], r["kind"], r["actions"]) for r in records])
+            self.assertEqual(again[0]["mean_reward"], records[0]["mean_reward"], "before the first restart the two runs are the same")
+            self.assertTrue(os.path.isfile(os.path.join(restarted, "approach", "final.zip")))
+
+            done = self.module(continued, "--start-from", os.path.join(straight, "approach", "final.zip"), "--budget", "128")
+            self.assertEqual(done.returncode, 0, done.stderr[-3000:])
+            start = read_records(continued)[0]
+            self.assertEqual(start["total_steps"], 0)
+            for key in ("successes", "mean_reward", "mean_position_error", "mean_steps"):
+                self.assertEqual(start[key], records[3][key], f"{key}: the run starts with the stored network")
+            with self.assertRaises(rotate_pose.NetworkError):
+                rotate_pose.stored_networks(self.out, 99, ["approach"])
+        finally:
+            shutil.rmtree(folder)
+
+    def test_5_curriculum_goes_on_with_pose_steps(self):
+        """
+        The curriculum run of a seed, taken up at its AGR stage with Rotate trained through pose
+        steps: the same records at the same steps as the curriculum run itself writes, the stages
+        before copied from it, and the report takes the new run as the ProtoAction method.
+        """
+        from myGym.protoaction import report, rotate_pose
+        out = copy_of_experiment(self.out)
+        environment = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+        command = [sys.executable, "-m", "myGym.protoaction.rotate_pose", "--experiment", out, "--seed", "1", "--curriculum", "--errors"]
+        try:
+            missing = subprocess.run(command, cwd=common.PROJECT_ROOT, env=environment, capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("There is no curriculum run", missing.stderr)
+            with quiet():
+                run.train_protoaction(self.setup, out, 1)
+            before = read_records(run.run_folder(out, "protoaction", None, 1))
+            done = subprocess.run(command, cwd=common.PROJECT_ROOT, env=environment, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr[-3000:])
+            folder = rotate_pose.curriculum_folder(out, 1)
+            records = read_records(folder)
+            self.assertEqual([(r["total_steps"], r["stage_index"], r["kind"], r["chain"]) for r in records], self.expected_curriculum_records())
+            self.assertEqual([r for r in records if r["stage_index"] < 3], [r for r in before if r["stage_index"] < 3])
+            self.assertEqual(len(read_records(folder, "episodes.jsonl")), len(records))
+            state = run.Records(folder).read_state()
+            self.assertEqual((state["status"], state["method"], state["total_steps"]), ("done", "protoaction_pose", self.steps["total"]))
+            self.assertEqual([(stage["chain"], stage["start_steps"], stage["steps"]) for stage in state["stages"]],
+                             [(chain, start, self.steps["shares"][chain]) for chain, start in zip(STAGES, [0, 64, 128, 256, 512])])
+            # the networks of this tiny curriculum hardly ever hand over to Rotate: the steps are spent all the same
+            self.assertGreaterEqual(state["simulator_steps"], state["total_steps"])
+            self.assertEqual(state["simulator_steps"], 256 + state["learner_steps"] + state["steps_before"])
+            self.assertEqual(state["episodes"] == 0, state["learner_steps"] == 0)
+            self.assertGreater(state["not_handed_over"], 0)
+            for name in ("approach", "grasp", "move"):
+                self.assertTrue(os.path.isfile(state["networks"][name]) and state["networks"][name].startswith(folder), name)
+            # the looser goal test: the tasks with Rotate at the start and end of both stages and at every second evaluation of the run
+            loose = read_records(folder, "evaluations_loose.jsonl")
+            self.assertEqual({r["chain"] for r in loose}, {"AGR", "AGMR"})
+            self.assertEqual(sorted({(r["total_steps"], r["kind"]) for r in loose}),
+                             [(256, "stage_start"), (512, "evaluation"), (512, "stage_end"), (512, "stage_start"), (768, "evaluation"), (768, "stage_end")])
+            self.assertTrue(all(r["goal_test"] == rotate_pose.LOOSE_GOAL for r in loose))
+            final = report.read_json(os.path.join(folder, "final.json"))
+            self.assertEqual(sorted({(r["task"], r["goal"], r["actions"]) for r in final["results"]}),
+                             sorted((task, goal, mode) for task in TASKS for goal in ("setup", "loose") for mode in ("sampled", "mean")))
+            self.assertTrue(os.path.isfile(final["networks"]["rotate"]))
+
+            results = report.Results(out)
+            self.assertEqual(results.curriculum, "protoaction_pose")
+            self.assertEqual(results.state(("protoaction", None, 1))["method"], "protoaction_pose")
+            self.assertEqual(sorted(results.task_points("protoaction", "AGMR", 1)), [0, 128, 256])
+            self.assertEqual(report.Results(out, curriculum="protoaction").state(("protoaction", None, 1))["method"], "protoaction")
+            finals = report.read_finals(results)
+            for task in TASKS:
+                entry = finals[("protoaction", task, "native", "the networks at the end of the curriculum")][1]
+                expected = next(r for r in final["results"] if (r["task"], r["goal"], r["actions"]) == (task, "setup", self.setup["evaluation"]["actions"]))
+                self.assertEqual(entry["success_rate"], expected["success_rate"])
+                self.assertIn("other_actions", entry)
+
+            # the graphs of the report for some tasks and methods only, in folders of their own
+            from myGym.protoaction import rotate_report
+            with quiet():
+                self.assertEqual(rotate_report.main(["graphs", "--out", out, "--no-mygym-plots"]), 0)
+                self.assertEqual(rotate_report.main(["graphs", "--out", out, "--no-mygym-plots", "--tasks", "AGMR", "--methods", "ppo,protoaction"]), 0)
+                self.assertEqual(rotate_report.main(["graphs", "--out", out, "--tasks", "XYZ"]), 2)
+            for name in ("agr_agmr", "agmr_with_ppo"):
+                for file in ("figure1_learning_curves.png", "figure2_steps_per_protoaction.png", "graphs.md"):
+                    self.assertGreater(os.path.getsize(os.path.join(out, "report", name, file)), 500, (name, file))
+            with open(os.path.join(out, "report", "agr_agmr", "graphs.md"), "r") as f:
+                text = f.read()
+            self.assertIn("| MultiPPO ProtoAction |", text)
+            self.assertIn("**AGMR**", text)
+            self.assertNotIn("PPO classical", text)
+            self.assertNotIn("**AGM**", text)
+            # the final evaluation of seed 1: at the goal test of the setup, and with --both-goals at the looser one too
+            with quiet():
+                self.assertEqual(rotate_report.main(["graphs", "--out", out, "--no-mygym-plots", "--both-goals", "--name", "both"]), 0)
+            for name, goals in (("agr_agmr", ("setup",)), ("both", ("setup", "loose"))):
+                with open(os.path.join(out, "report", name, "graphs.md"), "r") as f:
+                    shown = next(line for line in f.read().splitlines() if line.startswith("| 1 |"))
+                self.assertEqual([float(cell) for cell in shown.split("|")[2:-1]],
+                                 [next(r["success_rate"] for r in final["results"] if (r["task"], r["goal"], r["actions"]) ==
+                                       (task, goal, self.setup["evaluation"]["actions"])) for task in ("AGR", "AGMR") for goal in goals], name)
+
+            # the same graphs against the steps since the new training started (here step 256 of the run)
+            new = rotate_report.NewTraining(out)
+            own = {r["total_steps"]: r for r in records if r["chain"] == "AGMR" and r["stage_index"] >= 3 and r["kind"] != "stage_check"}
+            self.assertEqual(sorted(new.task_points("protoaction", "AGMR", 1)), [0, 128, 256])
+            self.assertEqual({steps: point["success_rate"] for steps, point in new.task_points("protoaction", "AGMR", 1).items()},
+                             {steps: own[256 + steps]["success_rate"] for steps in (0, 128, 256)})
+            self.assertEqual(sorted(new.battery_points("protoaction", 1)), [0, 128, 256])
+            self.assertEqual(new.interpolated(["AGR", "AGMR"]), [])
+            self.assertEqual(new.task_points("ppo", "AGR", 1), results.task_points("ppo", "AGR", 1))
+            mixed = rotate_report.NewTraining.between({"success_rate": 0.0, "episodes": 2, "mean_steps_in_primitive": [10.0, 30.0], "mean_reward": None},
+                                                      {"success_rate": 100.0, "episodes": 2, "mean_steps_in_primitive": [20.0, 10.0], "mean_reward": 4.0}, 0.25)
+            self.assertEqual((mixed["success_rate"], mixed["episodes"], mixed["mean_steps_in_primitive"], mixed["mean_reward"], mixed["interpolated"]),
+                             (25.0, 2, [12.5, 25.0], 4.0, True))
+            with quiet():
+                self.assertEqual(rotate_report.main(["graphs", "--out", out, "--no-mygym-plots", "--new-training", "--name", "first_steps"]), 0)
+                self.assertEqual(rotate_report.main(["graphs", "--out", out, "--new-training", "--methods", "ppo,protoaction"]), 2)
+            with open(os.path.join(out, "report", "first_steps", "graphs.md"), "r") as f:
+                text = f.read()
+            self.assertIn("## After", text)
+            self.assertNotIn("interpolated", text)
+            self.assertGreater(os.path.getsize(os.path.join(out, "report", "first_steps", "figure1_learning_curves.png")), 500)
+            # evaluations of stored networks made after the run count where the run has none; between evaluations a value is interpolated
+            with open(os.path.join(folder, rotate_report.LATER_FILE), "w") as f:
+                for task in TASKS:
+                    f.write(json.dumps(dict(own[384], chain=task, total_steps=320, success_rate=100.0, later=True)) + "\n")
+                    f.write(json.dumps(dict(own[384], chain=task, total_steps=384, success_rate=-1.0, later=True)) + "\n")     # the run has this step
+            later = rotate_report.NewTraining(out)
+            self.assertEqual([steps for steps, _ in later.measured(1)["AGR"]], [0, 64, 128, 256, 384, 512])
+            self.assertEqual(later.task_points("protoaction", "AGMR", 1)[128]["success_rate"], own[384]["success_rate"])
+            later.steps = dict(later.steps, every=96)
+            point = later.task_points("protoaction", "AGMR", 1)[96]
+            self.assertTrue(point["interpolated"])
+            self.assertAlmostEqual(point["success_rate"], 100.0 + 0.5 * (own[384]["success_rate"] - 100.0))
+            self.assertEqual(later.interpolated(["AGMR"]), [1])
+            os.remove(os.path.join(folder, rotate_report.LATER_FILE))
+
+            again = subprocess.run(command, cwd=common.PROJECT_ROOT, env=environment, capture_output=True, text=True)
+            self.assertEqual(again.returncode, 0, again.stderr[-3000:])
+            self.assertIn("The run is done", again.stdout)
+            self.assertEqual(read_records(folder), records)
+            other = subprocess.run(command + ["--turn", "0.1"], cwd=common.PROJECT_ROOT, env=environment, capture_output=True, text=True)
+            self.assertEqual(other.returncode, 2, "a run is not continued with other settings")
+        finally:
+            shutil.rmtree(out)
 
 
 class Restarts(unittest.TestCase):

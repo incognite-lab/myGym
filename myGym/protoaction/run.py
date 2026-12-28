@@ -111,7 +111,7 @@ def rng_seed(seed, chain):
 
 
 def run_folder(out, method, task, seed):
-    if method == "protoaction":
+    if task is None:                # a curriculum run: one run for all tasks
         return os.path.join(out, "runs", method, f"seed_{seed}")
     return os.path.join(out, "runs", method, task, f"seed_{seed}")
 
@@ -171,7 +171,7 @@ class Records:
         with open(self.path("episodes.jsonl"), "a") as f:
             f.write(json.dumps(dict(context, chain=summary["chain"], episodes=episodes)) + "\n")
 
-    def drop_after(self, total_steps, from_stage=None):
+    def drop_after(self, total_steps, from_stage=None, names=("evaluations.jsonl", "episodes.jsonl")):
         """
         Remove records written after the last stored state (left by a run that was interrupted):
         those of later steps and, when from_stage is given, those of that stage or a later one
@@ -183,7 +183,7 @@ class Records:
                 return record["total_steps"] < total_steps
             return from_stage is None or record.get("stage_index", 0) < from_stage
 
-        for name in ("evaluations.jsonl", "episodes.jsonl"):
+        for name in names:
             try:
                 with open(self.path(name), "r") as f:
                     lines = f.readlines()
