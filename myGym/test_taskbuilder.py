@@ -63,7 +63,7 @@ def test_options():
         "robot": ["g1", "panda", "tiago_dual", "nico", "kuka"],
         "workspace": ["table", "table_nico", "table_complex", "table_tiago"],
         "task_type": ["AG", "A", "AGM", "reach", "push"],
-        "algo": ["ppo", "sac", "td3", "a2c", "multippo"],
+        "algo": ["ppo", "sac", "td3", "a2c", "multippo", "multiacktr"],
     }
     
     for key, values in options.items():
@@ -121,7 +121,7 @@ def test_help_texts():
         "robot": "Robot to train: g1, panda, tiago, etc.",
         "workspace": "Workspace name (table, table_nico, table_complex, table_tiago)",
         "task_type": "Type of task to learn: AG (Approach+Grasp), AGM, reach, push, etc.",
-        "algo": "Learning algorithm: ppo, sac, td3, a2c, multippo",
+        "algo": "Learning algorithm: ppo, sac, td3, a2c, multippo, multiacktr",
     }
     
     for key, text in help_texts.items():
