@@ -51,7 +51,7 @@ This implementation provides a complete TaskBuilder system for myGym with both G
 - **Robots** (25 options): g1, panda, tiago_dual, nico, kuka, jaco, yumi, etc.
 - **Workspaces** (4 options): table, table_nico, table_complex, table_tiago
 - **Task Types** (14 options): AG, A, AGM, AGMD, reach, push, pnp, etc.
-- **Algorithms** (5 options): ppo, sac, td3, a2c, multippo
+- **Algorithms** (6 options): ppo, sac, td3, a2c, multippo, multiacktr
 - **Robot Actions** (6 options): joints_gripper, step_gripper, absolute_gripper, etc.
 - **Objects** (60+ options): apple, cube, sphere, banana, bottle, fork, etc.
 - **Observation States**: obj_6D, obj_xyz, endeff_xyz, endeff_6D, vae, yolact, etc.

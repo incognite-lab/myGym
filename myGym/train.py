@@ -47,6 +47,7 @@ except:
 from myGym.utils.callbacksSB3 import SaveOnBestTrainingRewardCallback, MultiPPOEvalCallback, PPOEvalCallback
 from myGym.envs.natural_language import NaturalLanguage
 from myGym.stable_baselines_mygym.multi_ppo_SB3 import MultiPPOSB3
+from myGym.stable_baselines_mygym.multi_acktr_SB3 import MultiACKTRSB3
 from myGym.stable_baselines_mygym.ppoSB3 import PPO as PPO_P
 from myGym.stable_baselines_mygym.Subproc_vec_envSB3 import SubprocVecEnv
 
@@ -135,7 +136,7 @@ def make_env(arg_dict: dict, rank: int, seed: int = 0, model_logdir=None) -> Cal
 
 
 def configure_implemented_combos(env, model_logdir, arg_dict):
-    implemented_combos = {"ppo": {}, "sac": {}, "td3": {}, "a2c": {}, "multippo": {}}
+    implemented_combos = {"ppo": {}, "sac": {}, "td3": {}, "a2c": {}, "multippo": {}, "multiacktr": {}}
 
     implemented_combos["ppo"]["pytorch"] = [PPO_P, ('MlpPolicy', env),
                                             {"n_steps": arg_dict["algo_steps"], "verbose": 1, "tensorboard_log": model_logdir,
@@ -147,6 +148,9 @@ def configure_implemented_combos(env, model_logdir, arg_dict):
     implemented_combos["multippo"]["pytorch"] = [MultiPPOSB3, ("MlpPolicy", env),
                                                  {"n_steps": arg_dict["algo_steps"], "verbose": 1, "tensorboard_log": model_logdir,
                                                   "device": "cpu", "n_models": arg_dict["num_networks"]}]
+    implemented_combos["multiacktr"]["pytorch"] = [MultiACKTRSB3, ("MlpPolicy", env),
+                                                   {"n_steps": arg_dict["algo_steps"], "verbose": 1, "tensorboard_log": model_logdir,
+                                                    "device": "cpu", "n_models": arg_dict["num_networks"]}]
     return implemented_combos
 
 
@@ -214,7 +218,7 @@ def train(env, implemented_combos, model_logdir, arg_dict, pretrained_model=None
             NUM_CPU = int(arg_dict["multiprocessing"])
         else:
             NUM_CPU = 1
-        if arg_dict["algo"] == "multippo":
+        if arg_dict["algo"] in ("multippo", "multiacktr"):
             eval_callback = MultiPPOEvalCallback(eval_env, log_path=model_logdir,
                                                eval_freq=arg_dict["eval_freq"],
                                                algo_steps=arg_dict["algo_steps"],
@@ -282,7 +286,7 @@ def get_parser():
     parser.add_argument("-dt", "--distance_type", type=str, help="Type of distance metrics: euclidean, manhattan")
     #Train
     parser.add_argument("-w", "--train_framework", type=str,  help="Name of the training framework you want to use: {tensorflow, pytorch}")
-    parser.add_argument("-a", "--algo", type=str,  help="The learning algorithm to be used (ppo2 or her)")
+    parser.add_argument("-a", "--algo", type=str,  help="The learning algorithm to be used (ppo, sac, td3, a2c, multippo, multiacktr)")
     parser.add_argument("-s", "--steps", type=int, help="The number of steps to train")
     parser.add_argument("-ms", "--max_episode_steps", type=int,  help="The maximum number of steps per episode")
     parser.add_argument("-ma", "--algo_steps", type=int,  help="The number of steps per for algo training (PPO2,A2C)")

@@ -202,7 +202,12 @@ class MultiPPOSB3(OnPolicyAlgorithm):
                 assert self.clip_range_vf > 0, "`clip_range_vf` must be positive, " "pass `None` to deactivate vf clipping"
             self.clip_range_vf = get_schedule_fn(self.clip_range_vf)
         for i in range(self.models_num):
-            self.models.append(SubModel(self, i))
+            self.models.append(self._make_submodel(i))
+
+
+    def _make_submodel(self, i):
+        """Network number i of the chain (overridden by algorithms that need another optimizer)."""
+        return SubModel(self, i)
 
 
     def set_env(self, env) -> None:

@@ -41,7 +41,7 @@ class TaskBuilderCLI:
             ('robot', ['g1', 'panda', 'tiago_dual', 'nico', 'kuka']),
             ('robot_action', ['joints_gripper', 'step_gripper', 'absolute_gripper']),
             ('task_type', ['AG', 'A', 'AGM', 'reach', 'push']),
-            ('algo', ['ppo', 'sac', 'td3', 'a2c', 'multippo']),
+            ('algo', ['ppo', 'sac', 'td3', 'a2c', 'multippo', 'multiacktr']),
             ('steps', None),  # Numeric
             ('max_episode_steps', None),
         ]
