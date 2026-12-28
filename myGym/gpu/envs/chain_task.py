@@ -91,13 +91,13 @@ class ChainTaskEnv(VecEnv):
     :param normalize_actions: the networks' outputs -1 ... 1 are stretched to the action range (lowest ... highest
         value of every action element) before they are clipped; without it the outputs are the actions themselves,
         as in train.py (joint angles in rad, speed limits in rad/s, force limits in N·m)
-    :param switch_penalty: True: rewards exactly as in PyBullet; False: without the penalty that the original gives
-        at the first step of a new subgoal (see ChainReward)
+    :param switch_penalty: False: rewards exactly as in PyBullet; True: with the penalty that the reward gave at
+        the first step of a new subgoal before Rewarder._start_stage (see ChainReward)
     :param backend_options: keyword arguments of the simulator backend (myGym.gpu.sim.bullet4.Bullet4Backend)
     """
 
     def __init__(self, config, num_envs: int = 1024, device="cuda", seed: int = 0, overrides: Optional[dict] = None,
-                 normalize_actions: bool = False, switch_penalty: bool = True, backend_options: Optional[dict] = None):
+                 normalize_actions: bool = False, switch_penalty: bool = False, backend_options: Optional[dict] = None):
         from myGym.utils.helpers import get_gripper_dict, get_robot_dict
         if isinstance(config, dict):
             arg = dict(config, **(overrides or {}))

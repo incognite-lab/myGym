@@ -62,9 +62,10 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument("--normalize_actions", type=int, default=None, choices=[0, 1],
                         help="1: the networks' outputs -1 ... 1 are stretched to the action range (default for bullet4), "
                              "0: the outputs are the actions themselves, as in train.py (default for pybullet)")
-    parser.add_argument("--switch_penalty", type=int, default=1, choices=[0, 1],
-                        help="bullet4 only. 1: rewards exactly as in PyBullet, 0: without the penalty that the first step of a "
-                             "new subgoal gets there (the jump from the old subgoal's distance to the new one's)")
+    parser.add_argument("--switch_penalty", type=int, default=0, choices=[0, 1],
+                        help="bullet4 only. 0: rewards exactly as in PyBullet. 1: the reward as it was before "
+                             "Rewarder._start_stage, where the first step of a new subgoal was charged the jump from the old "
+                             "subgoal's distance to the new one's (to show what that does to training)")
     parser.add_argument("--toy_dim", type=int, default=2)
     parser.add_argument("--toy_stages", type=int, default=1)
     parser.add_argument("--toy_episode", type=int, default=100, help="step limit of a toy episode")
@@ -98,7 +99,7 @@ def make_env(args, device, overrides=None):
         from myGym.gpu.envs.chain_task import ChainTaskEnv
         return ChainTaskEnv(args.config, args.num_envs or 4096, device=device, seed=args.seed,
                             overrides=overrides, normalize_actions=normalize_actions(args),
-                            switch_penalty=bool(getattr(args, "switch_penalty", 1)))
+                            switch_penalty=bool(getattr(args, "switch_penalty", 0)))
     from myGym.gpu.envs.pybullet_vec import PyBulletVecEnv
     return PyBulletVecEnv(args.config, args.num_envs or 1, device=device, seed=args.seed,
                           overrides=overrides, normalize_actions=normalize_actions(args))

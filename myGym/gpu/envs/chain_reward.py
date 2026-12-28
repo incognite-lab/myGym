@@ -8,9 +8,9 @@ The subgoal is solved when the distance has shrunk to 15 % of the distance at th
 episode and the gripper is open or closed as the subgoal asks; then the next subgoal's network
 takes over, and after the last one the episode is a success.
 
-The port keeps the original's behaviour as it is, including that the distance scale is set once
-per episode from the first subgoal and that the "previous distance" carries over when the subgoal
-changes (the first reward of a new subgoal contains the jump between the two distances).
+The port keeps the original's behaviour as it is: the distance scale is set once per episode from
+the first subgoal, and when the subgoal changes, the new one starts from its own distance and with
+empty reward windows (Rewarder._start_stage).
 
 Not ported yet: rewards with rotation (rotate, transform), the gripper orientation reward and
 predicates of the config.
@@ -47,14 +47,16 @@ class ChainReward:
     :param protorewards: path of the JSON file with the parameters of the protorewards
     :param window_size: steps of the sliding window of the temporal reward
     :param solved_threshold: progress in per cent at which the arm part or the gripper part counts as solved
-    :param switch_penalty: True as the original: the first reward of a new subgoal is the previous subgoal's last
-        distance minus the new subgoal's first one. From grasp (end-effector to object, a few centimetres) to
-        move (object to goal, tens of centimetres) that is a penalty as large as everything the move can earn
-        back. False: the new subgoal starts from its own distance.
+    :param switch_penalty: False (as envs/rewards.py): a new subgoal starts from its own distance. True: the
+        reward as it was before Rewarder._start_stage: the "previous distance" carries over, so the first reward
+        of a new subgoal is the previous subgoal's last distance minus the new subgoal's first one. From grasp
+        (end-effector to object, a few centimetres) to move (object to goal, tens of centimetres) that is a
+        penalty as large as everything the move can earn back, and the networks learn not to finish the grasp.
+        Kept to show that effect.
     """
 
     def __init__(self, subgoals: Sequence[str], num_envs: int, device="cpu", protorewards: str = PROTOREWARDS,
-                 window_size: int = 10, solved_threshold: float = 85.0, switch_penalty: bool = True):
+                 window_size: int = 10, solved_threshold: float = 85.0, switch_penalty: bool = False):
         with open(protorewards, encoding="utf-8") as file:
             config = json.load(file)
         self.network_names = list(subgoals)
@@ -158,8 +160,12 @@ class ChainReward:
         switched = solved & ~last
         self.owner = torch.where(switched, self.owner + 1, self.owner)
         if not self.switch_penalty:
+            # Rewarder._start_stage: the distance and the reward windows refer to the subgoal that takes over
             own = (points[self._rows, self._actual[self.owner]] - points[self._rows, self._goal[self.owner]]).norm(dim=-1)
             self.previous_distance = torch.where(switched, own, self.previous_distance)
+            if self._temporal:
+                self._history = torch.where(switched[None, :, None], torch.zeros_like(self._history), self._history)
+                self._history_length = torch.where(switched, torch.zeros_like(self._history_length), self._history_length)
         return reward, finished
 
     def state(self) -> Dict[str, torch.Tensor]:

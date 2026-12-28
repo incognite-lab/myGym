@@ -173,18 +173,18 @@ def test_reward_port_matches_pybullet():
     print(f"      {sum(len(e['rewards']) for e in episodes)} steps of {n} episodes, largest reward difference {worst:.2e}")
 
 
-def test_reward_without_switch_penalty_differs_only_after_a_switch():
+def test_reward_with_switch_penalty_differs_only_after_a_switch():
     """
-    switch_penalty=False changes one reward per network switch: the first one of the new subgoal, by the
-    difference between the new subgoal's distance and the old one's (from grasp to move: object-goal
-    minus end-effector-object).
+    switch_penalty=True (the reward before Rewarder._start_stage) changes one reward per network switch:
+    the first one of the new subgoal, by the difference between the old subgoal's distance and the new
+    one's (from grasp to move: end-effector-object minus object-goal).
     """
     episodes = [e for e in record_pybullet() if e["scripted"]]
     n, longest = len(episodes), max(len(e["rewards"]) for e in episodes)
-    reward = ChainReward(subgoals_of("AGM"), n, DEVICE, switch_penalty=False)
+    reward = ChainReward(subgoals_of("AGM"), n, DEVICE, switch_penalty=True)
     first = tensor(np.stack([e["first_obs"] for e in episodes]))
     reward.reset(torch.ones(n, dtype=torch.bool, device=DEVICE), points_of(first), first[:, GRIPPER_STATE], first[:, GRIPPER_STATE])
-    expected = [dict() for _ in episodes]   # step -> what the original subtracts there
+    expected = [dict() for _ in episodes]   # step -> what the penalty adds to the reward there (below 0)
     for world, episode in enumerate(episodes):
         owners = np.concatenate(([0], episode["owners"]))
         for step in np.flatnonzero(np.diff(owners) != 0):
@@ -192,7 +192,7 @@ def test_reward_without_switch_penalty_differs_only_after_a_switch():
             object_goal = np.linalg.norm(observation[ACTUAL][:3] - observation[GOAL][:3])
             effector_object = np.linalg.norm(observation[EFFECTOR] - observation[ACTUAL][:3])
             new = int(episode["owners"][step])
-            expected[world][step + 1] = object_goal - effector_object if new == 2 else 0.0
+            expected[world][step + 1] = effector_object - object_goal if new == 2 else 0.0
     penalties = []
     for step in range(longest):
         observation = tensor(np.stack([e["obs"][min(step, len(e["obs"]) - 1)] for e in episodes]))
@@ -206,8 +206,8 @@ def test_reward_without_switch_penalty_differs_only_after_a_switch():
             assert int(reward.owner[world]) == episode["owners"][step]
             if wanted:
                 penalties.append(wanted)
-    assert len(penalties) == n and min(penalties) > 0.1, penalties
-    print(f"      the original subtracts {', '.join(f'{p:.3f}' for p in penalties)} at the first step of 'move' "
+    assert len(penalties) == n and max(penalties) < -0.1, penalties
+    print(f"      the penalty is {', '.join(f'{p:.3f}' for p in penalties)} at the first step of 'move' "
           f"(returns of these episodes: {', '.join(f'{e['rewards'].sum():.3f}' for e in episodes)})")
 
 

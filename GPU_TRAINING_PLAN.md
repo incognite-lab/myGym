@@ -22,14 +22,14 @@ Done:
 - **Tests**: `unittest/test_gpu_algos.py` (24 tests, CPU and GPU) and `unittest/test_gpu_task.py` (8 tests against PyBullet:
   rewards equal to 1e-7, observations element by element, replay of PyBullet actions within about 1 mm, magnet, step limit).
 - **Results**: reach with PPO 100 % (20 M steps in 52 s), the same network 97 % in PyBullet; AGM with MultiPPO and MultiACKTR
-  about 95 % with `--switch_penalty 0` (3 seeds, 40 M steps), the same networks 92 % (MultiPPO) and 86 % (MultiACKTR) in PyBullet
+  about 95 % (3 seeds, 40 M steps), the same networks 92 % (MultiPPO) and 86 % (MultiACKTR) in PyBullet
   (`test_gpu.py --env pybullet`; one exported run also with `test.py`: 20 of 20 episodes).
   One training holds 0.9 GB of the card with 4,096 worlds and runs at 207,000 (MultiPPO) to 287,000 (MultiACKTR) steps/s.
 
 Found on the way (details in `docs/gpu_benchmarks.md`):
-- The original chain reward punishes the first step of `move` with the whole object-goal distance, because the "previous
-  distance" is carried over from `grasp`. Networks then learn to stop just short of a complete grasp. `--switch_penalty 0`
-  leaves that term out (GPU task only; `envs/rewards.py` is unchanged).
+- The chain reward punished the first step of `move` with the whole object-goal distance, because the "previous
+  distance" was carried over from `grasp`. Networks then learn to stop just short of a complete grasp. `develop` repairs
+  it (`Rewarder._start_stage`) and the GPU task follows; `--switch_penalty 1` brings the old reward back for comparison.
 - ACKTR's momentum 0.9 breaks training with thousands of worlds; the `parallel` preset uses 0.
 - An entropy bonus outweighs myGym's small rewards and blows up the action noise; default 0 for `--env bullet4`.
 - Networks' outputs are stretched to the action range (`--normalize_actions`, default for `--env bullet4`); the export folds

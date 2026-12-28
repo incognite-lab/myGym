@@ -59,7 +59,7 @@ def main():
     num_envs = args.num_envs or (12 if env_name == "pybullet" else min(4096, args.eval_episodes))
     env = make_env(argparse.Namespace(env=env_name, config=args.config or task.get("config"), num_envs=num_envs, seed=args.seed,
                                       override=[], normalize_actions=int(task.get("normalize_actions", False)),
-                                      switch_penalty=int(task.get("switch_penalty", 1)),
+                                      switch_penalty=int(task.get("switch_penalty", 0)),
                                       toy_dim=task.get("toy_dim", 2), toy_stages=task.get("toy_stages", 1),
                                       toy_episode=task.get("toy_episode", 100)), device, overrides)
     cfg = {key: value for key, value in saved.items() if key not in DESCRIPTION}

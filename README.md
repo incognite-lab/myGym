@@ -150,7 +150,7 @@ cd myGym
 python train_gpu.py --env bullet4 -cfg configs/AGM.json --override task_type=A -a ppo -s 20000000 -l trained_models/gpu/reach
 
 # Approach, grasp, move with one network per subgoal
-python train_gpu.py --env bullet4 -cfg configs/AGM.json -a multippo -s 40000000 --switch_penalty 0 -l trained_models/gpu/agm
+python train_gpu.py --env bullet4 -cfg configs/AGM.json -a multippo -s 40000000 -l trained_models/gpu/agm
 
 # Test the trained networks: on the GPU, and the same networks in PyBullet
 python test_gpu.py -l trained_models/gpu/agm -e 1000
@@ -161,7 +161,7 @@ python -m myGym.gpu.export -l trained_models/gpu/agm
 python test.py -cfg trained_models/gpu/agm/pybullet/train.json -g 1
 ```
 
-`--switch_penalty 0` leaves out one term of the original chain reward: there the first step of a new subgoal is rewarded with the old subgoal's last distance minus the new one's first distance, which from grasp to move is a penalty of the whole object-goal distance. With it (the default, exactly as in PyBullet) the networks learn to stop just before the grasp is complete; without it MultiPPO and MultiACKTR reach about 95 % success on AGM in 40 M steps, which takes a few minutes.
+MultiPPO and MultiACKTR reach about 95 % success on AGM in 40 M steps, which takes a few minutes. `--switch_penalty 1` brings back the chain reward as it was before `Rewarder._start_stage`: the first step of a new subgoal was charged the old subgoal's last distance minus the new one's first distance, which from grasp to move is a penalty of the whole object-goal distance. With it the networks learn to stop just before the grasp is complete.
 
 Needs an NVIDIA GPU, the conda env `mygym-gpu` (Python 3.12) and a CUDA build of Bullet 4's Python module Metamorphysics (CUDA toolkit 13). Measurements, the comparison with PyBullet and the open points are in [docs/gpu_benchmarks.md](docs/gpu_benchmarks.md) and [docs/gpu_backend_spike.md](docs/gpu_backend_spike.md); tests: `python unittest/test_gpu_algos.py` and `python unittest/test_gpu_task.py`.
 

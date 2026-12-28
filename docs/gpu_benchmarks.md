@@ -3,6 +3,10 @@
 Measured on 28 Dec 2026: RTX 5060 Ti 16 GB, i5-12400F (6 cores, 12 threads), Bullet 4 4.0.0-alpha, PyTorch 2.10.
 Branch `gpu`, entry point `myGym/train_gpu.py`. The simulator's own gates are in `gpu_backend_spike.md`.
 
+The trainings were run before the branch was rebased onto the `develop` commit that repairs the chain reward at a subgoal
+switch (finding 1). They used `--switch_penalty 0`, which gives that repaired reward and is the default since the rebase.
+The PyBullet trainings with `train.py` quoted for comparison are from before that commit, with the old reward and rollout buffer.
+
 Task everywhere: `configs/AGM.json` (robot g1, action `joints_gripper` with 33 values, observation with 42 values, apple and tuna can).
 "Reach" is the same config with `task_type` A. Success is always counted over whole episodes started from random object positions,
 with actions sampled from the policy unless said otherwise (as `train.py` and `test.py` evaluate).
@@ -17,16 +21,16 @@ with actions sampled from the policy unless said otherwise (as `train.py` and `t
 | AGM, MultiACKTR | 0.0 % after 1 M steps (1.6 h) | 95.7 % after 40 M steps (3 seeds) |
 | The GPU-trained networks in PyBullet | | reach 97 %; AGM 92 % (MultiPPO) and 86 % (MultiACKTR), means of 3 seeds (see "Sim to sim") |
 
-The AGM numbers on the GPU are with `--switch_penalty 0`. With the original reward AGM does not train on the GPU either (below 6 %); the reason is the first finding below.
+With the chain reward as it was before the repair (`--switch_penalty 1`) AGM does not train on the GPU either (below 6 %); the reason is the first finding below.
 
 ## Findings
 
-### 1. The chain reward punishes the start of `move`
+### 1. The chain reward punished the start of `move`
 
-In `envs/rewards.py` the reward of a step is the previous distance minus the current one. When a subgoal is solved and the next
-network takes over, the previous distance stays that of the old subgoal. From `grasp` (end-effector to object, about 3 cm) to `move`
-(object to goal, 30 to 60 cm) the first reward of `move` is therefore minus the object-goal distance. Recorded in PyBullet with a
-scripted controller (`unittest/test_gpu_task.py`):
+In `envs/rewards.py` the reward of a step is the previous distance minus the current one. Until `Rewarder._start_stage` came
+(`develop`, 28 Dec 2026), the previous distance stayed that of the old subgoal when a subgoal was solved and the next network took over. From `grasp` (end-effector to object, about 3 cm) to `move`
+(object to goal, 30 to 60 cm) the first reward of `move` was therefore minus the object-goal distance. Recorded in PyBullet with a
+scripted controller, before the repair:
 
 | Episode | Reward of the first `move` step | Rewards of the steps around it | Return of the whole `move` stage |
 |---|---:|---|---:|
@@ -34,24 +38,24 @@ scripted controller (`unittest/test_gpu_task.py`):
 | 1 | -0.546 | 0.008, 0.008, **-0.546**, 0.013 | 0.121 |
 | 2 | -0.276 | 0.008, 0.008, **-0.276**, 0.013 | 0.118 |
 
-A perfect `move` earns the penalty back and 0.12 more (from closing the gripper further), and with discounting it is a loss.
+A perfect `move` earned the penalty back and 0.12 more (from closing the gripper further), and with discounting it was a loss.
 A `grasp` network that looks ahead (its value target includes the value of the state after the switch) therefore learns not to
-finish. That is what the networks trained on the GPU with the original reward do: in 1,700 of 2,048 worlds the gripper stopped at
+finish. That is what the networks trained on the GPU with that reward do: in 1,700 of 2,048 worlds the gripper stopped at
 a "closed" measure of 0.158 to 0.175, where 0.15 would end the subgoal.
 
 The PyBullet runs of 1 M steps (the comparison of MultiACKTR and MultiPPO from 27 Dec 2026) do not get that far, so the penalty is not what limits
 them: played with mean actions (12 episodes each of two runs), 19 of 24 episodes end in `approach` and 5 in `grasp` with the
 gripper half open and the arm away from the object. They are short of training. The penalty would stop them later.
 
-`--switch_penalty 0` starts a new subgoal from its own distance (the same that `Rewarder._start_rotation_stage` already does for the
-rotation distance). Effect on the GPU, MultiPPO, 60 M steps, 4,096 evaluation episodes:
+The repaired reward starts a new subgoal from its own distance. Effect on the GPU, MultiPPO, 60 M steps, 4,096 evaluation episodes:
 
 | Reward | Success | Subgoals finished |
 |---|---:|---:|
-| original (`--switch_penalty 1`, default) | 0.8 % | 36 % |
-| without the switch penalty | 100 % | 100 % |
+| before the repair (`--switch_penalty 1`) | 0.8 % | 36 % |
+| repaired (default) | 100 % | 100 % |
 
-`envs/rewards.py` is not changed. The fix there would be to set `prev_trans_dist` to the new subgoal's distance when `owner` is raised in `Rewarder.compute`.
+The GPU task follows `envs/rewards.py`: `unittest/test_gpu_task.py` compares the two step by step, and checks that
+`--switch_penalty 1` differs from it by exactly that one term.
 
 ### 2. ACKTR needs momentum 0 with thousands of worlds
 
@@ -114,7 +118,7 @@ With trained networks the simulator's contact solver is the largest part: the ar
 
 ### AGM, one training alone
 
-MultiPPO and MultiACKTR with three networks, `--switch_penalty 0`. Three PyBullet trainings were running on the CPU at the same time.
+MultiPPO and MultiACKTR with three networks. Three PyBullet trainings were running on the CPU at the same time.
 
 | Algorithm | Worlds | Updates | Training steps/s | Success after it |
 |---|---:|---:|---:|---:|
@@ -165,7 +169,7 @@ One AGM training, memory of its process on the card (`nvidia-smi`) and in host R
 
 ## Learning AGM on the GPU
 
-Three seeds each of `train_gpu.py --env bullet4 -cfg configs/AGM.json -a <algo> -n 4096 -s 40000000 --switch_penalty 0 -sd <seed>`:
+Three seeds each of `train_gpu.py --env bullet4 -cfg configs/AGM.json -a <algo> -n 4096 -s 40000000 -sd <seed>`:
 4,096 worlds, 40 M steps, default settings, three runs at a time on the one GPU.
 
 ![Learning curves of MultiPPO, MultiACKTR and PPO on AGM](gpu_agm_learning_curves.png)
