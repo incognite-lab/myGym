@@ -384,6 +384,36 @@ def test_every_transition_trains_only_its_owner():
     assert sorted(MultiAlgorithm(frozen, frozen=[0]).update(storage)) == [1] and not frozen[0].batches
 
 
+def test_networks_of_different_sizes_in_one_chain():
+    """A network reads the first numbers of the observation and gives its own number of actions (algos/multi.py)."""
+    torch.manual_seed(4)
+    small = ActorCritic(5, 3, init_log_std=-0.5).to(DEVICE)
+    large = ActorCritic(8, 2, init_log_std=-1.0).to(DEVICE)
+    policy = MultiPolicy([small, large]).to(DEVICE)
+    assert (policy.num_obs, policy.num_actions) == (8, 3) and not policy.uniform
+    obs = torch.randn(40, 8, device=DEVICE)
+    owner = (torch.arange(40, device=DEVICE) % 2)
+    actions, log_prob, value, mean, std = policy.act(obs, owner)
+    assert bool((actions[owner == 1, 2] == 0).all()), "numbers beyond a network's own actions are zero"
+    for k, network in enumerate((small, large)):
+        rows = owner == k
+        own_value, own_log_prob, _, own_mean, _ = network.evaluate(obs[rows][:, :network.num_obs], actions[rows][:, :network.num_actions])
+        assert torch.allclose(own_log_prob, log_prob[rows], atol=1e-5), "log-probability counts the network's own actions only"
+        assert torch.allclose(own_value, value[rows], atol=1e-6) and torch.allclose(own_mean, mean[rows][:, :network.num_actions], atol=1e-6)
+    assert torch.allclose(policy.values(obs, owner), value, atol=1e-6)
+    storage = RolloutStorage(40, 4, 8, 3, DEVICE)
+    for _ in range(4):
+        actions, log_prob, value, mean, std = policy.act(obs, owner)
+        storage.add(obs, actions, torch.randn(40, device=DEVICE), torch.zeros(40, device=DEVICE), value, log_prob, mean, std, owner)
+    storage.compute_returns(policy.values(obs, owner), 0.99, 0.95)
+    from myGym.gpu.algos import ALGORITHMS
+    for algo in ("ppo", "acktr"):
+        before = [network.actor[0].weight.clone() for network in (small, large)]
+        statistics = MultiAlgorithm([ALGORITHMS[algo](network) for network in (small, large)], frozen=[0]).update(storage, [1.0, 0.5])
+        assert sorted(statistics) == [1]
+        assert torch.equal(before[0], small.actor[0].weight) and not torch.equal(before[1], large.actor[0].weight), algo
+
+
 def train_toy(algo, steps, num_envs=512, log_dir=None, seed=1, env_settings=None, **settings):
     env = ToyChainEnv(num_envs, device=DEVICE, seed=seed, **(env_settings or {}))
     runner = OnPolicyRunner(env, make_config(algo, seed=seed, log_interval=0, **settings), log_dir=log_dir, verbose=False)

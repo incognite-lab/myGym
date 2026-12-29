@@ -97,7 +97,7 @@ def make_env(args, device, overrides=None):
         raise SystemExit(f"--env {args.env} needs a config: -cfg configs/<name>.json")
     if args.env == "bullet4":
         from myGym.gpu.envs.chain_task import ChainTaskEnv
-        return ChainTaskEnv(args.config, args.num_envs or 4096, device=device, seed=args.seed,
+        return ChainTaskEnv(args.config, args.num_envs or 8192, device=device, seed=args.seed,
                             overrides=overrides, normalize_actions=normalize_actions(args),
                             switch_penalty=bool(getattr(args, "switch_penalty", 0)))
     from myGym.gpu.envs.pybullet_vec import PyBulletVecEnv

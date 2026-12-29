@@ -27,6 +27,7 @@ class ObjectSpec:
     shape: str                                   # "box", "sphere" or "hull"
     size: Sequence[float] = ()                   # box: half extents (3), sphere: radius (1)
     points: Optional[object] = None              # hull: (n, 3) points in the object's frame
+    variants: Optional[Sequence[object]] = None  # hull: several point sets; world i gets variants[i % len(variants)]
     mass: float = 1.0                            # 0: static, it moves only when its pose is set
     friction: float = 1.0
     position: Sequence[float] = (0.0, 0.0, 0.0)

@@ -74,8 +74,17 @@ class OnPolicyRunner:
         torch.manual_seed(cfg["seed"])
         self.multi = bool(cfg["multi"])
         self.network_names = list(env.network_names) if self.multi else ["policy"]
-        networks = [ActorCritic(env.num_obs, env.num_actions, cfg["hidden"], cfg["activation"], cfg["init_log_std"],
-                                cfg["normalize_obs"]).to(self.device) for _ in self.network_names]
+        # an environment whose networks differ in size tells the sizes (see algos/multi.py)
+        if self.multi and hasattr(env, "network_shapes"):
+            shapes = list(env.network_shapes)
+        elif hasattr(env, "single_shape"):
+            shapes = [env.single_shape()]
+        else:
+            shapes = [(env.num_obs, env.num_actions)] * len(self.network_names)
+        noise = cfg["init_log_std"]
+        noises = [noise.get(name, noise.get("default", 0.0)) if isinstance(noise, dict) else noise for name in self.network_names]
+        networks = [ActorCritic(num_obs, num_actions, cfg["hidden"], cfg["activation"], init_log_std, cfg["normalize_obs"]).to(self.device)
+                    for (num_obs, num_actions), init_log_std in zip(shapes, noises)]
         self.policy = MultiPolicy(networks)
         self.algorithm = MultiAlgorithm([ALGORITHMS[cfg["algo"]](network, **cfg["algo_cfg"]) for network in networks],
                                         frozen=cfg["frozen"])

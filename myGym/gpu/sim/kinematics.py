@@ -98,6 +98,8 @@ class ArticulationKinematics:
         self._joint_translation = as_float(translation)[1:]                      # (J, 3)
         zero = torch.zeros_like(axis[:, 0])
         skew = torch.stack((zero, -axis[:, 2], axis[:, 1], axis[:, 2], zero, -axis[:, 0], -axis[:, 1], axis[:, 0], zero), dim=-1).reshape(-1, 3, 3)
+        self._axis = axis                                                        # (J, 3) joint axis in the joint frame
+        self._revolute = [bool(value) for value in revolute.tolist()]
         self._skew = skew * revolute[:, None, None]                              # zero for prismatic joints: no rotation
         self._skew2 = self._skew @ self._skew
         slide = torch.einsum("jab,jb->ja", self._joint_rotation, axis)           # prismatic axis in the parent frame
@@ -162,3 +164,57 @@ class ArticulationKinematics:
             rotation = matrix_to_quat(rotations[body] @ self._link_rotation[link])
             poses[name] = torch.cat((position, rotation), dim=-1)
         return poses
+
+    def link_jacobian(self, q: torch.Tensor, name: str) -> torch.Tensor:
+        """
+        Geometric Jacobian (N, 6, joints) of the named link in the robot's frame: column j holds the
+        linear velocity of the link's origin (rows 0-2) and the angular velocity of the link (rows 3-5)
+        per unit velocity of joint j. Columns of joints that do not move the link are zero.
+        """
+        link = self.link_names.index(name)
+        body = self.link_body[link]
+        rotations, positions = self._body_frames(q, [body])
+        point = positions[body] + (rotations[body] @ self._link_position[link].unsqueeze(-1)).squeeze(-1)
+        jacobian = q.new_zeros(q.shape[0], 6, self.num_joints)
+        while body > 0:
+            joint, parent = body - 1, self.parent[body]
+            if self._revolute[joint]:
+                # the joint's own turn leaves its axis where it is, so the body's rotation gives the axis too
+                axis = (rotations[body] @ self._axis[joint].unsqueeze(-1)).squeeze(-1)
+                jacobian[:, :3, joint] = torch.cross(axis, point - positions[body], dim=-1)
+                jacobian[:, 3:, joint] = axis
+            else:
+                jacobian[:, :3, joint] = (rotations[parent] @ self._slide[joint].unsqueeze(-1)).squeeze(-1)
+            body = parent
+        return jacobian
+
+
+def quat_to_rotvec(q: torch.Tensor) -> torch.Tensor:
+    """Unit quaternions (..., 4) to rotation vectors (..., 3): axis times angle, angle between 0 and pi."""
+    q = torch.where(q[..., 3:] < 0, -q, q)
+    norm = q[..., :3].norm(dim=-1, keepdim=True)
+    angle = 2.0 * torch.atan2(norm, q[..., 3:])
+    # for small angles the vector part is half the rotation vector
+    factor = torch.where(norm > 1e-8, angle / norm.clamp_min(1e-12), torch.full_like(norm, 2.0))
+    return q[..., :3] * factor
+
+
+def rotvec_to_quat(v: torch.Tensor) -> torch.Tensor:
+    """Rotation vectors (..., 3) to unit quaternions (..., 4)."""
+    angle = v.norm(dim=-1, keepdim=True)
+    factor = torch.where(angle > 1e-8, torch.sin(angle / 2.0) / angle.clamp_min(1e-12), torch.full_like(angle, 0.5))
+    return torch.cat((v * factor, torch.cos(angle / 2.0)), dim=-1)
+
+
+def euler_to_quat(euler: torch.Tensor) -> torch.Tensor:
+    """Roll, pitch, yaw (..., 3) to quaternions (..., 4), as PyBullet's getQuaternionFromEuler."""
+    half = euler / 2.0
+    (cr, cp, cy), (sr, sp, sy) = torch.cos(half).unbind(-1), torch.sin(half).unbind(-1)
+    return torch.stack((sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy,
+                        cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy), dim=-1)
+
+
+def rotation_distance(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    """Half the angle between two orientations (..., 4), as Task.calc_rot_quat: 0 for equal, pi/2 for opposite ones."""
+    dot = (a * b).sum(dim=-1).abs() / (a.norm(dim=-1) * b.norm(dim=-1)).clamp_min(1e-12)
+    return torch.acos(dot.clamp(max=1.0))

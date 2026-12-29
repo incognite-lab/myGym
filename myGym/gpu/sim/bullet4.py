@@ -104,8 +104,9 @@ class Bullet4Backend(SimBackend):
         origins = np.asarray(self.arms.origins, dtype=np.float32)
         self._first_object = None
         for spec in self.object_specs:
-            shape = self._register_shape(spec)
+            shapes = self._register_shapes(spec)
             for index in range(self.num_envs):
+                shape = shapes[index % len(shapes)]
                 body = self.world.add_body(float(spec.mass), (origins[index] + np.asarray(spec.position, dtype=np.float32)).tolist(),
                                            list(spec.orientation), shape, friction=float(spec.friction))
                 self.sim.set_body_world(body, index)
@@ -129,6 +130,15 @@ class Bullet4Backend(SimBackend):
         self._read()
 
     # ---- construction --------------------------------------------------------------------------
+    def _register_shapes(self, spec: ObjectSpec) -> list:
+        """The shape of the object, or one shape per variant (world i gets shape i modulo their number)."""
+        if spec.variants is None:
+            return [self._register_shape(spec)]
+        if spec.shape != "hull":
+            raise ValueError(f"object '{spec.name}': variants are point sets of hulls")
+        return [self.world.register_convex_hull_shape(np.asarray(points, dtype=np.float32).reshape(-1).tolist(), [1.0, 1.0, 1.0])
+                for points in spec.variants]
+
     def _register_shape(self, spec: ObjectSpec) -> int:
         if spec.shape == "box":
             return self.world.register_box_shape(*[float(value) for value in spec.size])
