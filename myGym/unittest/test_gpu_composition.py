@@ -32,7 +32,7 @@ from myGym.gpu.envs.handcrafted import StagedHandcrafted
 
 DEVICE = "cpu"
 WORLDS = 48
-STAGES = ("A", "AG", "AGM", "AGMD", "AGMDW", "AGMDWA", "AGMDWAG", "AGMDWAGR")
+STAGES = ("A", "AG", "AGM", "AGMD", "AGMDW", "AGMDWA", "AGMDWAG", "AGMDWAGR", "AGRDW")
 _setup = None
 _envs = {}
 
@@ -137,6 +137,31 @@ def test_targets_place_on_the_table_and_final_floating():
         if bool(seen_final.float().mean() > 0.6):
             break
     assert bool(seen_final.any()), "no world reached Rotate"
+
+
+def test_rotate_inside_a_chain_goes_for_the_place_target():
+    """AGRDW: Rotate is followed by Drop, so its target is the place target on the table, in position and orientation."""
+    env = get_env("AGRDW")
+    assert env._final_stage.tolist() == [False] * 5 and env._rotation_matters
+    env.reset()
+    assert torch.equal(env.goal_pose, env.place_pose)
+    test = setup()["goal_test"]
+    passed_rotate = torch.zeros(WORLDS, dtype=torch.bool, device=env.device)
+    error = torch.full((WORLDS,), float("nan"), device=env.device)
+    for _ in range(env.max_episode_length):
+        before = env._obs["stage"].clone()
+        obs, _, dones, extras = env.step(env.scripted_actions())
+        assert torch.equal(env.goal_pose, env.place_pose), "no part of AGRDW goes for the floating target"
+        now = (before == 2) & ((obs["stage"] == 3) & ~dones)
+        error = torch.where(now, extras["episode"]["rotation_error_deg"], error)
+        assert bool((extras["episode"]["position_error"][now] <= test["position"] + 1e-6).all())
+        passed_rotate |= now
+        if bool(passed_rotate.float().mean() > 0.6):
+            break
+    assert bool(passed_rotate.any()), "no world passed Rotate"
+    assert float(error[passed_rotate].max()) <= test["orientation_deg"] + 1e-3, error[passed_rotate].max()
+    assert env.max_episode_length == 5 * 256
+    assert get_env("AGMDWAGR")._final_stage.tolist() == [False] * 7 + [True]
 
 
 def test_drop_leaves_the_object_at_rest_and_withdraw_keeps_it():

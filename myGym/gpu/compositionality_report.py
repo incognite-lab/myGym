@@ -142,6 +142,17 @@ def steps_of_seeds(results: Results, method: str, index: int) -> list:
     return [results.reach(method, seed, index) + (results.entry(method, seed, index)["steps"],) for seed in results.seeds(method, index)]
 
 
+def longest_stage(results: Results, shown: int) -> int:
+    """Index of the longest chain among the stages shown (the first of them, if several are as long)."""
+    return max(range(shown), key=lambda index: (len(results.stages[index]), -index))
+
+
+def added_stages(results: Results, shown: int) -> list:
+    """Indices of the stages that were added to the experiment after its first stages were run and reported."""
+    added = results.gpu.get("added_stages", [])
+    return [index for index in range(shown) if results.stages[index] in added]
+
+
 def holm(pvalues: list) -> list:
     """Holm's step-down correction."""
     order = np.argsort(pvalues)
@@ -159,7 +170,7 @@ def figure_learning_curves(results: Results, path: str) -> bool:
     shown = results.last_stage()
     if not shown:
         return False
-    columns = 4 if shown > 3 else shown
+    columns = 3 if shown == 9 else (4 if shown > 3 else shown)
     rows = int(np.ceil(shown / columns))
     fig, axes = plt.subplots(rows, columns, figsize=(4.4 * columns, 3.5 * rows + 0.9), sharey=True, squeeze=False)
     fig.patch.set_facecolor("white")
@@ -265,6 +276,10 @@ def figure_by_length(results: Results, path: str) -> bool:
         placed.append(at)
         axes[2].annotate(f"{value:.0f} M", (x[-1], at), xytext=(9, 0), textcoords="offset points", fontsize=9, color=TEXT, va="center")
     axes[0].axhline(results.threshold, color="#999999", linewidth=1, linestyle=(0, (2, 3)), zorder=0)
+    added = added_stages(results, shown)
+    if added:
+        for ax in axes:
+            ax.axvline(added[0] - 0.5, color="#bbbbbb", linewidth=1, linestyle=(0, (4, 3)), zorder=0)
     labels = [f"{chain}\n{len(chain)}" if len(chain) < 6 else f"{chain[:4]}\n{chain[4:]}" for chain in results.stages[:shown]]
     titles = ["(a) Success at the end of the stage", f"(b) Steps of the stage until {results.threshold:.0f} % success",
               f"(c) Steps until {results.threshold:.0f} %, summed over the stages so far"]
@@ -285,7 +300,8 @@ def figure_by_length(results: Results, path: str) -> bool:
            f"One seed. (a): {results.gpu['worlds']:,d} scenes, sampled actions. (b), (c): the first of "
     fig.text(0.5, 0.004, f"{lead}{results.gpu['in_a_row']} evaluations in a row at {results.threshold:.0f} % or more (evaluation every {millions(check, 2)} steps)."
              + ("\n" if several else " ") +
-             f"Hollow marker: not reached before the stage ended{' in at least one seed' if several else ''}; the whole stage is counted.",
+             f"Hollow marker: not reached before the stage ended{' in at least one seed' if several else ''}; the whole stage is counted."
+             + (f" Right of the dashed line: {', '.join(results.stages[i] for i in added)}, a new chain from ProtoActions the library already has." if added else ""),
              ha="center", va="bottom", fontsize=8.5, color=QUIET, linespacing=1.4)
     fig.tight_layout(rect=(0, 0.09 if several else 0.05, 1, 0.93))
     fig.savefig(path, dpi=160, facecolor="white")
@@ -301,7 +317,7 @@ def figure_steps_in_parts(results: Results, path: str) -> bool:
     shown = results.last_stage()
     if not shown:
         return False
-    index = shown - 1
+    index = longest_stage(results, shown)
     chain = results.stages[index]
     fig, ax = plt.subplots(figsize=(1.6 + 1.25 * len(chain), 4.2))
     fig.patch.set_facecolor("white")
@@ -483,6 +499,7 @@ def write_report(results: Results) -> str:
               "Networks trained from a random start, and rewards written by hand, over the stages that are finished"
               + (" (steps: mean of one seed)." if seed_count(results) > 1 else "."), ""]
     rows = []
+    longest = longest_stage(results, shown)
     for method in results.methods:
         seed = next(iter(results.seeds(method)), None)
         if seed is None:
@@ -492,11 +509,11 @@ def write_report(results: Results) -> str:
         networks = sum(len(entry["new"]) for entry in entries)
         rewards = len(entries) if kind == "single" else 0
         trained = np.mean([sum(e["trained_steps"] for e in results.runs[(method, s)]["state"]["stages"][:shown]) for s in results.seeds(method)])
-        final = results.entries(method, shown - 1)
-        rows.append([METHODS[method]["label"], networks, len(entries[-1]["networks"]), rewards, f"{trained / 1e6:.1f}",
+        final = results.entries(method, longest)
+        rows.append([METHODS[method]["label"], networks, len(entries[longest]["networks"]), rewards, f"{trained / 1e6:.1f}",
                      mean_sd([entry["end_success"]["sampled"] for entry in final])])
-    lines += [table(["Method", "Networks trained from a random start", f"Networks that solve {stages[shown - 1]}", "Hand-written rewards",
-                     "Steps trained (M)", f"{stages[shown - 1]} at the end (%)"], rows), ""]
+    lines += [table(["Method", "Networks trained from a random start", f"Networks that solve {stages[longest]}", "Hand-written rewards",
+                     "Steps trained (M)", f"{stages[longest]} at the end of its stage (%)"], rows), ""]
 
     # ---- where episodes stop
     lines += ["## Table 5. Where unsolved episodes stop", "",
@@ -560,9 +577,13 @@ def write_report(results: Results) -> str:
                               "p_end": float(mannwhitneyu(end[library], end[other], alternative="two-sided").pvalue)
                               if len(set(end[library] + end[other])) > 1 else 1.0})
         if tests:
-            corrected = holm([t["p_steps"] for t in tests] + [t["p_end"] for t in tests])
-            for k, t in enumerate(tests):
-                t["holm_steps"], t["holm_end"] = corrected[k], corrected[len(tests) + k]
+            # the stages that were added after the others were run and reported are tested as a family of their own
+            added = added_stages(results, shown)
+            families = [[t for t in tests if t["index"] not in added], [t for t in tests if t["index"] in added]]
+            for family in families:
+                corrected = holm([t["p_steps"] for t in family] + [t["p_end"] for t in family])
+                for k, t in enumerate(family):
+                    t["holm_steps"], t["holm_end"] = corrected[k], corrected[len(family) + k]
 
             def middle(values):
                 reached = sorted(float("inf") if v is None else v for v in values)
@@ -576,7 +597,9 @@ def write_report(results: Results) -> str:
             lines += ["## Table 7. MultiPPO ProtoAction against each other method, over the seeds", "",
                       f"Per stage: median steps until {gpu['threshold']:.0f} % (seeds that reached it of all seeds), and success at the end of the stage "
                       "(mean, sampled actions). Steps as in Table 1, † included. Mann-Whitney U, two-sided; a stage that was not reached counts as longer than any that was. "
-                      f"p after Holm's correction over the {2 * len(tests)} tests of this table; bold: below 0.05. "
+                      + (f"p after Holm's correction over the {2 * len(families[0])} tests of the stages run first, and apart from them over the "
+                         f"{2 * len(families[1])} tests of {', '.join(stages[i] for i in added)}, which was added after those were reported; bold: below 0.05. "
+                         if added and families[0] else f"p after Holm's correction over the {2 * len(tests)} tests of this table; bold: below 0.05. ") +
                       "\"First\": seeds in which MultiPPO ProtoAction was at the threshold in fewer steps than the other method.", ""]
             rows = []
             for t in tests:

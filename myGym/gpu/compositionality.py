@@ -46,7 +46,7 @@ import torch
 from myGym.gpu.experiment import LEARNERS, SINGLE, Library, Records, Tracker, collect, load_experiment
 from myGym.gpu.storage import RolloutStorage
 
-STAGES = ("A", "AG", "AGM", "AGMD", "AGMDW", "AGMDWA", "AGMDWAG", "AGMDWAGR")
+STAGES = ("A", "AG", "AGM", "AGMD", "AGMDW", "AGMDWA", "AGMDWAG", "AGMDWAGR", "AGRDW")
 CODE = 8                                # numbers of the code of the active part of the chain (classical PPO)
 METHODS = {
     "ppo": dict(kind="single", algo="ppo", label="PPO classical"),
@@ -61,6 +61,11 @@ EXPECTATIONS = [
     "Against the claim would speak: MultiPPO from scratch as fast per stage as the library; a reused Approach or Grasp that fails at its "
     "second position; errors of the frozen networks that add up so that the library cannot reach 90 % on the long chains.",
 ]
+#: for the stage added on 30 Dec 2026, written before it was run
+EXPECTATION_AGRDW = ("AGRDW (added 30 Dec 2026; a new chain put together from ProtoActions the library already has, with Rotate before Drop "
+                     "and Rotate's target on the table): the library is at 90 % before any training, or reaches it within a few evaluations by "
+                     "training one network, in fewer steps than the other two methods, which train five networks or one from a random start. "
+                     "Against the claim would speak: the library needs as many steps as MultiPPO from scratch.")
 
 
 # ---- setup -------------------------------------------------------------------------------------------
@@ -86,6 +91,9 @@ def prepare(args) -> None:
         "steps": {"iteration": iteration, "check": check, "cap": max(1, round(args.cap / check)) * check},
         "gamma": 0.99, "lam": 0.95, "seeds": list(args.seeds), "stages": list(args.stages), "methods": list(args.methods),
         "threshold": args.threshold, "in_a_row": 2, "methods_needed": min(2, len(args.methods)), "code": CODE,
+        # a stage without a new ProtoAction in which the library is below the threshold: from this stage on (counted from 1) the
+        # network of the part where the most unsolved episodes stop is trained; in earlier stages that of the last ProtoAction
+        "train_where_stuck": 1,
         "interface": dict(args.interface or []),
         "noise": {"joints": round(math.exp(-0.7), 4), "pose": 0.37},
         "scene_seed": int(setup["evaluation"]["first_scene_seed"]),
@@ -93,7 +101,7 @@ def prepare(args) -> None:
         "prepared": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     setup["preregistration"] = {"written": time.strftime("%Y-%m-%d") + ", before the runs", "plan": "~/code/train_compositionality.md",
-                                "expectations": EXPECTATIONS}
+                                "expectations": EXPECTATIONS + ([EXPECTATION_AGRDW] if "AGRDW" in args.stages else [])}
     os.makedirs(out, exist_ok=True)
     with open(path, "w") as file:
         json.dump(setup, file, indent=2)
@@ -299,10 +307,19 @@ def state_steps(out: str) -> int:
 class Training:
     """One method through all stages."""
 
-    def __init__(self, out: str, method: str, seed: int, device: str = "cuda", alone: bool = False, from_stage: Optional[int] = None):
-        """:param from_stage: train this stage (counted from 1) and the later ones again, on top of the earlier stages of the run"""
+    def __init__(self, out: str, method: str, seed: int, device: str = "cuda", alone: bool = False, from_stage: Optional[int] = None,
+                 go_on: bool = False):
+        """
+        :param from_stage: train this stage (counted from 1) and the later ones again, on top of the earlier stages of the run
+        :param go_on: go on after the stages the run has finished, with the stages that were added to the setup since
+        """
         self.out, self.method, self.seed = out, method, seed
         self.first = (from_stage or 1) - 1
+        self.go_on = go_on
+        if go_on:
+            self.first = stages_finished(out, method, seed)
+            if not self.first:
+                raise ValueError(f"{method} seed {seed} has no finished stage to go on from")
         self.setup = load_experiment(out)
         self.gpu, self.steps = self.setup["gpu"], self.setup["gpu"]["steps"]
         self.info = METHODS[method]
@@ -311,7 +328,9 @@ class Training:
         self.methods = [method] if alone else list(self.gpu["methods"])
         self.rule = dict(self.gpu, methods_needed=min(self.gpu["methods_needed"], len(self.methods)))
         self.records = Records(run_folder(out, method, seed))
-        if self.first:
+        if self.go_on:
+            pass                                                    # the records of the finished stages stay as they are
+        elif self.first:
             rewind(out, method, seed, from_stage)
         else:
             self.records.start()
@@ -328,6 +347,9 @@ class Training:
                       "started": time.strftime("%Y-%m-%d %H:%M:%S"), "stages": [], "training_seconds": 0.0, "evaluation_seconds": 0.0}
         if self.first:
             self.state = self.records.state()
+            self.state["status"] = "running"
+            for key in ("finished", "network_steps", "network_updates"):
+                self.state.pop(key, None)
             self.total_steps = self.state["total_steps"]
             if self.kind == "curriculum":
                 self.library.load(self.records.path(self.state["stages"][-1]["networks_folder"]))
@@ -426,6 +448,10 @@ class Training:
             holds = result["success_rate"] >= gpu["threshold"]
             if holds:
                 frozen = list(names)
+            elif gpu.get("train_where_stuck") and index >= gpu["train_where_stuck"] - 1:
+                # below it: the network of the part of the chain where the most unsolved episodes stop is trained
+                stuck = result["episodes_by_milestones"][:len(chain)]
+                frozen = [name for name in names if name != LETTERS[chain[stuck.index(max(stuck))]]]
             self.records.append("evaluations.jsonl", dict(context, kind="check", total_steps=self.total_steps, holds=holds,
                                                           trained=[n for n in names if n not in frozen], time=time.strftime("%Y-%m-%d %H:%M:%S"), **result))
         trained = [name for name in names if name not in frozen]
@@ -475,7 +501,9 @@ class Training:
 
     def run(self) -> None:
         stages = self.gpu["stages"]
-        if self.first:
+        if self.go_on:
+            self.records.log(f"Going on after {self.first} finished stages with {' -> '.join(stages[self.first:])}")
+        elif self.first:
             self.records.log(f"Stage {self.first + 1} ({stages[self.first]}) and later are trained again, cap {self.steps['cap']:,d} per stage")
         self.records.log(f"Start: {self.method}, seed {self.seed}, stages {' -> '.join(stages)}, with {', '.join(self.methods)}; evaluation every "
                          f"{self.steps['check']:,d} steps, cap {self.steps['cap']:,d} per stage")
@@ -494,7 +522,7 @@ class Training:
 
 
 def run_one(args) -> None:
-    Training(os.path.abspath(args.out), args.method, args.seed, args.device, alone=args.alone, from_stage=args.from_stage).run()
+    Training(os.path.abspath(args.out), args.method, args.seed, args.device, alone=args.alone, from_stage=args.from_stage, go_on=args.go_on).run()
 
 
 def is_done(out: str, method: str, seed: int) -> bool:
@@ -505,6 +533,14 @@ def is_done(out: str, method: str, seed: int) -> bool:
         return json.load(file).get("status") == "done"
 
 
+def stages_finished(out: str, method: str, seed: int) -> int:
+    path = os.path.join(run_folder(out, method, seed), "state.json")
+    if not os.path.exists(path):
+        return 0
+    with open(path) as file:
+        return len(json.load(file).get("stages", []))
+
+
 def launch(args) -> None:
     """Seed by seed: all methods of the seed at once, because the rule that ends a stage needs them side by side."""
     out = os.path.abspath(args.out)
@@ -512,13 +548,19 @@ def launch(args) -> None:
     environment = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
     started = time.time()
     for seed in args.seeds or gpu["seeds"]:
-        if all(is_done(out, method, seed) for method in gpu["methods"]) and not args.from_stage:
+        finished = [stages_finished(out, method, seed) for method in gpu["methods"]]
+        done = all(is_done(out, method, seed) for method in gpu["methods"])
+        # every method is done with the same stages, and the setup has more since: go on with those
+        go_on = done and not args.from_stage and len(set(finished)) == 1 and 0 < finished[0] < len(gpu["stages"])
+        if done and not args.from_stage and not go_on:
             print(f"seed {seed} is done", flush=True)
             continue
         running = []
         for method in gpu["methods"]:
             folder = run_folder(out, method, seed)
             os.makedirs(folder, exist_ok=True)
+            if go_on:
+                continue
             if args.from_stage:
                 rewind(out, method, seed, args.from_stage)                   # before any training starts: they read each other's records
                 continue
@@ -526,12 +568,15 @@ def launch(args) -> None:
                 if os.path.exists(os.path.join(folder, name)):
                     os.remove(os.path.join(folder, name))
         for method in gpu["methods"]:
-            log = open(os.path.join(run_folder(out, method, seed), "out.txt"), "a" if args.from_stage else "w")
+            log = open(os.path.join(run_folder(out, method, seed), "out.txt"), "a" if args.from_stage or go_on else "w")
             command = [sys.executable, "-m", "myGym.gpu.compositionality", "run", "--out", out, "--method", method, "--seed", str(seed), "--device", args.device]
             if args.from_stage:
                 command += ["--from-stage", str(args.from_stage)]
+            if go_on:
+                command += ["--go-on"]
             running.append((subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=environment), method, log))
-        print(f"{time.strftime('%H:%M:%S')} seed {seed}: {len(running)} trainings started", flush=True)
+        print(f"{time.strftime('%H:%M:%S')} seed {seed}: {len(running)} trainings started"
+              + (f", going on after stage {finished[0]}" if go_on else ""), flush=True)
         failed = []
         while any(process.poll() is None for process, _, _ in running):
             for process, method, _ in running:
@@ -562,7 +607,7 @@ def scripted(args) -> None:
     results = []
     for chain in gpu["stages"]:
         env.set_chain(chain)
-        env.fixed_scenes(gpu["scene_seed"] + 1000 * STAGES.index(chain))
+        env.fixed_scenes(gpu["scene_seed"] + 1000 * STAGES.index(chain) if chain in STAGES else gpu["scene_seed"] + 1000 * (len(STAGES) + len(chain)))
         env.reset()
         env.fixed_scenes(None)
         n, parts = env.num_envs, len(chain)
@@ -614,6 +659,7 @@ def main(argv=None) -> None:
     p.add_argument("--device", default="cuda")
     p.add_argument("--alone", action="store_true", help="do not wait for the other methods: the stage ends when this one has reached it")
     p.add_argument("--from-stage", type=int, default=None, help="train this stage (counted from 1) and the later ones again, keeping the earlier ones")
+    p.add_argument("--go-on", action="store_true", help="go on after the finished stages of the run with the stages added to the setup since")
     p.set_defaults(function=run_one)
     p = commands.add_parser("launch", help="all methods of every seed, side by side")
     p.add_argument("--out", required=True)

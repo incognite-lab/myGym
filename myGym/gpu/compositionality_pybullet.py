@@ -43,12 +43,19 @@ def store_scenes(out: str, setup: dict, episodes: int, device: str) -> dict:
     if os.path.exists(path):
         with open(path) as file:
             stored = json.load(file)
-        if stored["episodes"] >= episodes:
+        if stored["episodes"] >= episodes and all(chain in stored["chains"] for chain in setup["gpu"]["stages"]):
             return stored
+        if stored["episodes"] < episodes:
+            stored = None
+    else:
+        stored = None
     gpu = setup["gpu"]
     env = make_env(setup, "multippo", gpu["stages"][0], gpu["evaluation_worlds"], device, 0)
-    stored = {"episodes": episodes, "chains": {}}
+    stored = stored or {"episodes": episodes, "chains": {}}
+    episodes = stored["episodes"]
     for chain in gpu["stages"]:
+        if chain in stored["chains"]:                       # stages that were added to the setup later: only their scenes are new
+            continue
         env.set_chain(chain)
         env.fixed_scenes(gpu["scene_seed"] + 1000 * STAGES.index(chain))
         env.reset()
@@ -101,7 +108,8 @@ class Player:
             place = np.array(scene["place"], dtype=np.float64)
             place[2] = rest + float(options["place_lift"])
             final = np.array(scene["final"], dtype=np.float64)
-            target = lambda stage: final if chain[stage] in FINAL_LETTERS else place
+            # a rotate that ends the chain goes for the floating target, any other part for the place target
+            target = lambda stage: final if chain[stage] in FINAL_LETTERS and stage == len(chain) - 1 else place
             show = lambda pose: p.resetBasePositionAndOrientation(goal, pose[:3].tolist(), pose[3:7].tolist())
             show(target(0))
             observation = self.observe()

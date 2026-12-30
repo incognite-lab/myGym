@@ -14,9 +14,11 @@ It is the scene of envs/protoaction_task.py with these differences:
                 the network that acts and obs["stage"] the place in the chain
     targets     two per episode. The place target (move, drop, follow) lies on the table, "place_lift"
                 above the height the object rests at, at least "place_min_distance" from where the object
-                starts, turned about the vertical axis only. The final target (rotate, transform) floats
-                as in protoaction_task.py. The observation shows the target of the part of the chain that
-                is active.
+                starts, turned about the vertical axis only. The final target floats as in
+                protoaction_task.py; it is the target of a rotate or transform that ends the chain
+                (AGMDWAGR). A rotate or transform that is followed by other ProtoActions (AGRDW) goes for
+                the place target, in position and orientation, so that the object can be put down there.
+                The observation shows the target of the part of the chain that is active.
     drop        the gripper opens and lets the object go (the magnet of the parent class); the milestone
                 asks for the object at rest at the place target. For an object on the table the distance
                 to the place target is measured along the table: Move brings the held object within the
@@ -52,15 +54,15 @@ DEFAULTS = {
 }
 PLACE_TRIES = 6                     # place targets drawn per scene; the first that is far enough from the object is taken
 ORDER = "AGMDWRTF"                  # the letters in the order of the rows of CompositionEnv._milestone
-FINAL_LETTERS = "RT"                # ProtoActions that go for the final target
+FINAL_LETTERS = "RT"                # ProtoActions that go for the final target when they end the chain
 MILESTONES = {
     "A": "gripper within the grasp distance of the object, gripper open",
     "G": "object held, gripper closed",
     "M": "held object within the position tolerance of the place target",
     "D": "object released and at rest on the table within the position tolerance of the place target (measured along the table), gripper open",
     "W": "gripper back at its start position and open, object on the table within the position tolerance of the place target",
-    "R": "object within the position and orientation tolerances of the final target",
-    "T": "object within the position and orientation tolerances of the final target",
+    "R": "object within the position and orientation tolerances of its target: the final target when it ends the chain, else the place target",
+    "T": "object within the position and orientation tolerances of its target: the final target when it ends the chain, else the place target",
     "F": "held object within the position tolerance of the place target",
 }
 
@@ -106,9 +108,10 @@ class CompositionEnv(ProtoActionEnv):
         self.network_names = list(dict.fromkeys(self.stage_names))
         self._stage_network = torch.tensor([self.network_names.index(name) for name in self.stage_names], device=device)
         self._letter = torch.tensor([ORDER.index(letter) for letter in chain], device=device)
-        self._final_stage = torch.tensor([letter in FINAL_LETTERS for letter in chain], dtype=torch.bool, device=device)
+        self._final_stage = torch.tensor([letter in FINAL_LETTERS and k == len(chain) - 1 for k, letter in enumerate(chain)],
+                                         dtype=torch.bool, device=device)
         self.goal_test = dict(self.setup["goal_test"])
-        self._rotation_matters = bool(self._final_stage.any())
+        self._rotation_matters = any(letter in FINAL_LETTERS for letter in chain)
         self._orientation_held = self._rotation_matters or self.setup.get("held_object_turns") == "always"
         choice = self._interface
         kinds = [choice if isinstance(choice, str) else (choice or {}).get(letter, "pose" if letter in POSE_LETTERS and choice is None else "joints")
