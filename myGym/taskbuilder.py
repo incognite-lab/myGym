@@ -88,7 +88,7 @@ class TaskBuilderGUI:
             
             # Training framework and algorithm
             "train_framework": ["pytorch"],
-            "algo": ["ppo", "sac", "td3", "a2c", "multippo"],
+            "algo": ["ppo", "sac", "td3", "a2c", "multippo", "multiacktr"],
             
             # Observation options
             "actual_state": ["obj_6D", "obj_xyz", "endeff_xyz", "endeff_6D", "vae", "yolact", "voxel", "dope"],
@@ -290,7 +290,7 @@ class TaskBuilderGUI:
             "observation": "Observation space configuration with actual_state, goal_state, and additional_obs",
             "distance_type": "Type of distance metrics: euclidean, manhattan",
             "train_framework": "Training framework: pytorch",
-            "algo": "Learning algorithm: ppo, sac, td3, a2c, multippo",
+            "algo": "Learning algorithm: ppo, sac, td3, a2c, multippo, multiacktr",
             "steps": "Number of training steps",
             "max_episode_steps": "Maximum number of steps per episode",
             "algo_steps": "Number of steps for algorithm training (PPO, A2C)",
