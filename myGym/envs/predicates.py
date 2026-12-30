@@ -646,15 +646,16 @@ class ObjectAt(AreaPredicate):
     Check whether obj1/gripper is almost at the same position as obj2
     """
 
-    def check(self, obj, target_obj) -> bool:
+    def check(self, obj, target_obj, distance=None) -> bool:
         """
         Return True if obj1 and obj2 are almost at the same position
+
+        distance: how far apart they may be, in metres; CLOSE when it is not given
         """
         obj1_pos = obj.get_position()
         obj2_pos = target_obj.get_position()
-        distance = get_point_distance(obj1_pos, obj2_pos)
         # separate dist when placing obj for z based on obj height?
-        return distance < CLOSE
+        return get_point_distance(obj1_pos, obj2_pos) < (CLOSE if distance is None else distance)
 
     def compute_area(self, obj2, neg: bool = False) -> Area:
         """
@@ -959,8 +960,10 @@ class PredicateResolver:
             return True
 
         objects_by_name = self._build_object_lookup(env, placed_objects)
+        # None unless the environment was given its own distance for GripperAt (GymEnv, gripper_at_distance)
+        gripper_at_distance = getattr(env, "gripper_at_distance", None)
         for predicate in self._parse_predicates(selected_predicates):
-            if not self._check_predicate(predicate, objects_by_name, grip_type):
+            if not self._check_predicate(predicate, objects_by_name, grip_type, gripper_at_distance):
                 return False
 
         return True
@@ -1012,9 +1015,13 @@ class PredicateResolver:
         return [p for p in predicates if self._predicate_has_obj_as_first_arg(p, obj_name)]
 
     @staticmethod
-    def _check_predicate(predicate: PredicateCall, objects_by_name: dict, grip_type: str | None = None) -> bool:
+    def _check_predicate(predicate: PredicateCall, objects_by_name: dict, grip_type: str | None = None,
+                         gripper_at_distance: float | None = None) -> bool:
         """
         Evaluate predicate and apply negation. Returns the final bool.
+
+        gripper_at_distance: metres within which the gripper counts as being at an object
+        (GripperAt); CLOSE when it is not given.
         """
 
         gripper = objects_by_name.get("gripper")
@@ -1050,7 +1057,7 @@ class PredicateResolver:
 
         elif predicate.predicate == "GripperAt":
             target_name = predicate.args[0]
-            result = ObjectAt().check(gripper, objects_by_name[target_name])
+            result = ObjectAt().check(gripper, objects_by_name[target_name], distance=gripper_at_distance)
 
         elif predicate.predicate == "IsHolding":
             target_name = predicate.args[0]

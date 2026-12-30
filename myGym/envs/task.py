@@ -41,6 +41,9 @@ class TaskModule():
         self.init_distance = None
         self.current_norm_distance = None
         self.current_norm_rotation = None
+        # None: success is decided inside the reward, as before. A dict
+        # {"position": metres, "orientation_deg": degrees}: goal_test_passed() decides it.
+        self.goal_test = None
         self.stored_observation = []
         self.obs_template = observation
         self.vision_module = VisionModule(observation=observation, env=env, vae_path=vae_path, yolact_path=yolact_path, yolact_config=yolact_config)
@@ -465,13 +468,46 @@ class TaskModule():
         Returns: 
             :return dist: (float) Distance between 2 float arrays
         """
-        #TODO
-        #tran = np.linalg.norm(np.asarray(obj1[:3]) - np.asarray(obj2[:3]))
-        rot = Quaternion.distance(Quaternion(obj1[3:]), Quaternion(obj2[3:]))  
-        #print(obj1[3:])
-        #print(obj2[3:])
-        #print(rot)
-        return rot
+        # Half the angle (in radians) of the rotation that turns one orientation into the other:
+        # 0 for equal orientations, pi/2 for opposite ones. A quaternion and its negative describe
+        # the same orientation, so the sign of the dot product is dropped; without that, two equal
+        # orientations whose quaternions happen to have opposite signs read as far apart.
+        q1 = np.asarray(obj1[3:], dtype=float)
+        q2 = np.asarray(obj2[3:], dtype=float)
+        norms = np.linalg.norm(q1) * np.linalg.norm(q2)
+        if norms == 0:
+            return 0.0
+        return float(np.arccos(min(1.0, abs(float(np.dot(q1, q2))) / norms)))
+
+    def rotation_matters(self):
+        """
+        True for chains that turn the object to the goal's orientation (those with Rotate or Transform).
+        """
+        return any(letter in self.task_type.upper() for letter in "RT")
+
+    def goal_test_passed(self, observation=None):
+        """
+        The one goal test that decides success when ``goal_test`` is set (see GymEnv): the object is
+        within the position tolerance of the goal and, in chains that turn the object, also within
+        the orientation tolerance. It looks only at the two poses, never at the reward, so it is the
+        same test for every reward and every algorithm.
+
+        Parameters:
+            :param observation: (dict) Observation with "actual_state" and "goal_state" poses; the last one if None
+        Returns:
+            :return: (bool) True when the goal is reached
+        """
+        if not self.goal_test:
+            return False
+        observation = self._observation if observation is None else observation
+        actual, goal = observation["actual_state"], observation["goal_state"]
+        self.current_norm_distance = self.calc_distance(goal, actual)
+        if self.current_norm_distance > self.goal_test["position"]:
+            return False
+        if not self.rotation_matters():
+            return True
+        self.current_norm_rotation = self.calc_rot_quat(goal, actual)
+        return np.degrees(2 * self.current_norm_rotation) <= self.goal_test["orientation_deg"]
 
     def calc_rotation_diff(self, obj1, obj2):
         """

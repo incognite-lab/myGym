@@ -1,0 +1,159 @@
+{
+    "approach": {
+        "rot": false,
+        "gripper": "open",
+        "actual_state": [
+            "additional_obs",
+            "endeff_6D"
+        ],
+        "goal_state": [
+            "actual_state"
+        ],
+        "armweight": 1,
+        "gripperweight": 1,
+        "absoluteweight": 0,
+        "relativeweight": 1,
+        "temporalweight": 0,
+        "grip_orient_reward": 0,
+        "grip_type": "any"
+    },
+    "withdraw": {
+        "rot": false,
+        "gripper": "open",
+        "actual_state": [
+            "additional_obs",
+            "endeff_6D"
+        ],
+        "goal_state": [
+            "additional_obs",
+            "init_6D"
+        ],
+        "armweight": 1,
+        "gripperweight": 1,
+        "absoluteweight": 0,
+        "relativeweight": 1,
+        "temporalweight": 0,
+        "grip_orient_reward": 0,
+        "grip_type": "any"
+    },
+    "grasp": {
+        "rot": false,
+        "gripper": "close",
+        "actual_state": [
+            "additional_obs",
+            "endeff_6D"
+        ],
+        "goal_state": [
+            "actual_state"
+        ],
+        "armweight": 1,
+        "gripperweight": 1,
+        "absoluteweight": 0,
+        "relativeweight": 1,
+        "temporalweight": 0,
+        "grip_orient_reward": 0,
+        "grip_type": "any"
+    },
+    "drop": {
+        "rot": false,
+        "gripper": "open",
+        "actual_state": [
+            "actual_state"
+        ],
+        "goal_state": [
+            "goal_state"
+        ],
+        "armweight": 1,
+        "gripperweight": 1,
+        "absoluteweight": 0,
+        "relativeweight": 1,
+        "temporalweight": 0,
+        "grip_orient_reward": 0,
+        "grip_type": "any",
+        "tolerance": {
+            "position": 0.05
+        },
+        "error_cost": 0.01,
+        "goal_bonus": 0
+    },
+    "move": {
+        "rot": false,
+        "gripper": "close",
+        "actual_state": [
+            "actual_state"
+        ],
+        "goal_state": [
+            "goal_state"
+        ],
+        "armweight": 1,
+        "gripperweight": 1,
+        "absoluteweight": 0,
+        "relativeweight": 1,
+        "temporalweight": 0,
+        "grip_orient_reward": 0,
+        "grip_type": "any"
+    },
+    "rotate": {
+        "rot": true,
+        "gripper": "close",
+        "actual_state": [
+            "actual_state"
+        ],
+        "goal_state": [
+            "goal_state"
+        ],
+        "armweight": 1,
+        "gripperweight": 1,
+        "absoluteweight": 0,
+        "relativeweight": 1,
+        "temporalweight": 0,
+        "grip_orient_reward": 0,
+        "grip_type": "any",
+        "tolerance": {
+            "position": 0.05,
+            "orientation_deg": 12
+        },
+        "error_cost": 0.01,
+        "goal_bonus": 5
+    },
+    "transform": {
+        "rot": true,
+        "gripper": "close",
+        "actual_state": [
+            "actual_state"
+        ],
+        "goal_state": [
+            "goal_state"
+        ],
+        "armweight": 1,
+        "gripperweight": 1,
+        "absoluteweight": 0,
+        "relativeweight": 1,
+        "temporalweight": 0,
+        "grip_orient_reward": 0,
+        "grip_type": "any",
+        "tolerance": {
+            "position": 0.05,
+            "orientation_deg": 12
+        },
+        "error_cost": 0.01,
+        "goal_bonus": 5
+    },
+    "follow": {
+        "rot": false,
+        "gripper": "close",
+        "actual_state": [
+            "actual_state"
+        ],
+        "goal_state": [
+            "goal_state"
+        ],
+        "armweight": 1,
+        "gripperweight": 1,
+        "absoluteweight": 0,
+        "relativeweight": 1,
+        "temporalweight": 0,
+        "grip_orient_reward": 0,
+        "grip_type": "any"
+    }
+}

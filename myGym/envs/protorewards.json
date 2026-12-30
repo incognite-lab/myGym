@@ -75,7 +75,10 @@
     "relativeweight": 1,
     "temporalweight": 0,
     "grip_orient_reward": 0,
-    "grip_type": "any"
+    "grip_type": "any",
+    "tolerance": {"position": 0.05, "orientation_deg": 12},
+    "error_cost": 0.01,
+    "goal_bonus": 5
   },
   "transform": {
     "rot": true,
@@ -88,7 +91,10 @@
     "relativeweight": 1,
     "temporalweight": 0,
     "grip_orient_reward": 0,
-    "grip_type": "any"
+    "grip_type": "any",
+    "tolerance": {"position": 0.05, "orientation_deg": 12},
+    "error_cost": 0.01,
+    "goal_bonus": 5
   },
   "follow": {
     "rot": false,

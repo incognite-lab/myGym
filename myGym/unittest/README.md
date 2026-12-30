@@ -95,6 +95,22 @@ All dependencies from `pyproject.toml` must be installed:
 pip install -e .
 ```
 
+### test_rddl_pipeline.py
+Tests the RDDL/PRAG task pipeline in `myGym/rddl`: that the bundled generator starts, that generated tasks are translated to myGym configs correctly (and that tasks a config cannot express are rejected with a clear error), that sequences going in circles and repeated tasks are filtered out, that the feasibility verdict is a success rate, and that `Rewarder.reset()` clears the goal flag between episodes. No simulator is started; the whole file runs in a few seconds.
+
+**Usage:**
+```bash
+python3 myGym/unittest/test_rddl_pipeline.py
+```
+
+### test_prag_train.py
+Tests the automatic PRAG trainer (`myGym/prag_train.py`): that mistakes in its config are explained, that scenarios are created with the real generator, come out the same in every run and pass the symbolic check only if they can run in myGym, that the oraculum verdict and the training results are read correctly, that a whole run prints the funnel and the success rates, and that an interrupted run stops its simulator processes. The simulator is replaced by a stand-in; the file runs in about half a minute.
+
+**Usage:**
+```bash
+python3 myGym/unittest/test_prag_train.py
+```
+
 ### test_oraculum_configs.py
 Tests the oraculum method with all configuration files in the `./configs` folder. This test runs test.py with oraculum control (`-ct oraculum`) for each config file and checks if the tasks can be successfully completed. The test runs a specified number of trials (default: 5) for each config and marks it as successful if at least a minimum number of trials succeed (default: 5).
 

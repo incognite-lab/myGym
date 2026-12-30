@@ -119,7 +119,7 @@ The following dropdowns are populated with available options:
 - **Robots**: g1, panda, tiago_dual, nico, kuka, jaco, yumi, etc.
 - **Workspaces**: table, table_nico, table_complex, table_tiago
 - **Task Types**: AG, A, AGM, AGMD, reach, push, pnp, etc.
-- **Algorithms**: ppo, sac, td3, a2c, multippo
+- **Algorithms**: ppo, sac, td3, a2c, multippo, multiacktr
 - **Robot Actions**: joints_gripper, step_gripper, absolute_gripper, etc.
 - **Objects**: apple, cube, sphere, banana, bottle, fork, etc.
 

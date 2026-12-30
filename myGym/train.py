@@ -47,6 +47,7 @@ except:
 from myGym.utils.callbacksSB3 import SaveOnBestTrainingRewardCallback, MultiPPOEvalCallback, PPOEvalCallback
 from myGym.envs.natural_language import NaturalLanguage
 from myGym.stable_baselines_mygym.multi_ppo_SB3 import MultiPPOSB3
+from myGym.stable_baselines_mygym.multi_acktr_SB3 import MultiACKTRSB3
 from myGym.stable_baselines_mygym.ppoSB3 import PPO as PPO_P
 from myGym.stable_baselines_mygym.Subproc_vec_envSB3 import SubprocVecEnv
 
@@ -86,7 +87,11 @@ def configure_env(arg_dict, model_logdir=None, for_train=True):
                      "training": bool(for_train), "top_grasp": arg_dict["top_grasp"],
                      "max_ep_steps": arg_dict["max_episode_steps"],
                      "gui_on": arg_dict["gui"],
-                     "protorewards": arg_dict.get("protorewards", "protorewards.json")
+                     "protorewards": arg_dict.get("protorewards", "protorewards.json"),
+                     "goal_test": arg_dict.get("goal_test"),
+                     "reward_mode": arg_dict.get("reward_mode", "protorewards"),
+                     "handcrafted_settings": arg_dict.get("handcrafted_settings"),
+                     "gripper_at_distance": arg_dict.get("gripper_at_distance")
                      }
 
     if "network_switcher" in arg_dict.keys():
@@ -131,7 +136,7 @@ def make_env(arg_dict: dict, rank: int, seed: int = 0, model_logdir=None) -> Cal
 
 
 def configure_implemented_combos(env, model_logdir, arg_dict):
-    implemented_combos = {"ppo": {}, "sac": {}, "td3": {}, "a2c": {}, "multippo": {}}
+    implemented_combos = {"ppo": {}, "sac": {}, "td3": {}, "a2c": {}, "multippo": {}, "multiacktr": {}}
 
     implemented_combos["ppo"]["pytorch"] = [PPO_P, ('MlpPolicy', env),
                                             {"n_steps": arg_dict["algo_steps"], "verbose": 1, "tensorboard_log": model_logdir,
@@ -143,6 +148,9 @@ def configure_implemented_combos(env, model_logdir, arg_dict):
     implemented_combos["multippo"]["pytorch"] = [MultiPPOSB3, ("MlpPolicy", env),
                                                  {"n_steps": arg_dict["algo_steps"], "verbose": 1, "tensorboard_log": model_logdir,
                                                   "device": "cpu", "n_models": arg_dict["num_networks"]}]
+    implemented_combos["multiacktr"]["pytorch"] = [MultiACKTRSB3, ("MlpPolicy", env),
+                                                   {"n_steps": arg_dict["algo_steps"], "verbose": 1, "tensorboard_log": model_logdir,
+                                                    "device": "cpu", "n_models": arg_dict["num_networks"]}]
     return implemented_combos
 
 
@@ -210,7 +218,7 @@ def train(env, implemented_combos, model_logdir, arg_dict, pretrained_model=None
             NUM_CPU = int(arg_dict["multiprocessing"])
         else:
             NUM_CPU = 1
-        if arg_dict["algo"] == "multippo":
+        if arg_dict["algo"] in ("multippo", "multiacktr"):
             eval_callback = MultiPPOEvalCallback(eval_env, log_path=model_logdir,
                                                eval_freq=arg_dict["eval_freq"],
                                                algo_steps=arg_dict["algo_steps"],
@@ -278,7 +286,7 @@ def get_parser():
     parser.add_argument("-dt", "--distance_type", type=str, help="Type of distance metrics: euclidean, manhattan")
     #Train
     parser.add_argument("-w", "--train_framework", type=str,  help="Name of the training framework you want to use: {tensorflow, pytorch}")
-    parser.add_argument("-a", "--algo", type=str,  help="The learning algorithm to be used (ppo2 or her)")
+    parser.add_argument("-a", "--algo", type=str,  help="The learning algorithm to be used (ppo, sac, td3, a2c, multippo, multiacktr)")
     parser.add_argument("-s", "--steps", type=int, help="The number of steps to train")
     parser.add_argument("-ms", "--max_episode_steps", type=int,  help="The maximum number of steps per episode")
     parser.add_argument("-ma", "--algo_steps", type=int,  help="The number of steps per for algo training (PPO2,A2C)")
@@ -393,8 +401,12 @@ def process_natural_language_command(cmd, env,
         msg = f"Unknown natural language command: {cmd}"
         raise Exception(msg)
 
-def automatic_argument_assignment(arg_dict):
-    
+def automatic_argument_assignment(arg_dict, keep_logdir=False):
+    """Derive num_networks, reward, algo_steps and the log directory from the task type.
+
+    keep_logdir: leave arg_dict["logdir"] as it is instead of pointing it to
+    ./trained_models/<robot>/<task_type>; set when the directory was chosen explicitly (-l).
+    """
     task_type_str = arg_dict.get("task_type")
     if task_type_str and isinstance(task_type_str, str):
         arg_dict["num_networks"] = len(task_type_str)
@@ -404,7 +416,8 @@ def automatic_argument_assignment(arg_dict):
             isinstance(arg_dict.get("max_force"), (list, tuple)) and len(arg_dict["max_force"]) >= 2
         )
         suffix = "_adaptive" if adaptive else ""
-        arg_dict["logdir"] = "./trained_models/"  + arg_dict["robot"] + "/" + arg_dict["task_type"] + suffix
+        if not (keep_logdir and arg_dict.get("logdir")):
+            arg_dict["logdir"] = "./trained_models/"  + arg_dict["robot"] + "/" + arg_dict["task_type"] + suffix
         arg_dict["algo_steps"] = arg_dict["max_episode_steps"]
         print("Number of networks from task type is:", arg_dict["num_networks"])
         print("Reward type set to:", arg_dict["reward"])
@@ -436,8 +449,8 @@ def main():
         print(f"Invalid simulation engine. Valid arguments: --engine {AVAILABLE_SIMULATION_ENGINES}.")
         return
 
-    #Automatic argument assigment from task type
-    arg_dict = automatic_argument_assignment(arg_dict)
+    #Automatic argument assigment from task type; a log directory given with -l is kept
+    arg_dict = automatic_argument_assignment(arg_dict, keep_logdir="logdir" in commands)
     
     if not os.path.isabs(arg_dict["logdir"]):
         arg_dict["logdir"] = os.path.join("./", arg_dict["logdir"])

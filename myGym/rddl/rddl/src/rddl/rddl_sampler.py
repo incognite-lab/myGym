@@ -484,12 +484,16 @@ class RDDLWorld:
 
     @lru_cache(maxsize=128)
     def _find_allowed_subclasses(self, base_type: type[Entity]) -> NDArray:
-        """Concrete subclasses of ``base_type`` permitted by ``_allowed_entities`` (cached)."""
+        """Concrete subclasses of ``base_type`` permitted by ``_allowed_entities`` (cached).
+
+        Sorted by name: ``list_subclasses`` returns a set of classes, which Python walks through
+        in the order of their memory addresses. That order changes from run to run, so without
+        sorting the same seed would pick different classes.
+        """
+        subclasses = sorted(base_type.list_subclasses(), key=lambda sc: (sc.__module__, sc.__qualname__))
         if self._allowed_entities is not None:
-            options = np.asanyarray([sc for sc in base_type.list_subclasses() if sc in self._allowed_entities])
-        else:
-            options = np.asanyarray([sc for sc in base_type.list_subclasses()])
-        return options
+            subclasses = [sc for sc in subclasses if sc in self._allowed_entities]
+        return np.asanyarray(subclasses)
 
     def _weight_object_classes(self, subclasses: NDArray, object_weights: dict[type[Entity], float]) -> NDArray:
         """Return a normalized probability vector over ``subclasses`` from ``object_weights``."""

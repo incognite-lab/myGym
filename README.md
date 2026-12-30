@@ -96,6 +96,75 @@ python myGym/train.py --config ./configs/train_A.json -i 4
 python myGym/train.py --config ./configs/train_A.json -s 100000
 ```
 
+### prag_train
+
+Automatic task trainer in the [PRAG](https://arxiv.org/abs/2507.09167) fashion. Name a robot, a few objects, the predicates to check and the protoactions to combine. The script creates protoaction sequences from them, checks each one symbolically and with the oraculum in the simulator, trains every scenario that passes and prints the success rates.
+
+```bash
+# The simple example: G1 humanoid, three objects, sequences of 5 protoactions,
+# 10000 training steps and 10 evaluation episodes per scenario
+python myGym/prag_train.py
+
+# Your own setup (copy myGym/rddl/prag_simple.json and edit it)
+python myGym/prag_train.py -cfg my_setup.json
+
+# Create and check the scenarios only, do not train
+python myGym/prag_train.py --check-only
+
+# Number of simulator runs and trainings done at the same time
+python myGym/prag_train.py --jobs 2
+```
+
+The whole config of the simple example (`myGym/rddl/prag_simple.json`):
+
+```json
+{
+    "robot": "g1",
+    "objects": ["apple", "tuna_can", "banana"],
+    "predicates": ["GripperAt", "IsHolding", "Near"],
+    "protoactions": ["approach", "grasp", "move", "rotate", "drop", "withdraw"],
+
+    "sequence_length": 5,
+    "scenarios": 10,
+
+    "oraculum_episodes": 10,
+    "oraculum_min_success_rate": 0.6,
+
+    "train_steps": 10000,
+    "eval_episodes": 10
+}
+```
+
+The run prints how many scenarios were created, how many passed the symbolic checker (no going in circles, and possible to set up as a myGym task) and how many passed the oraculum checker in the simulator, then the success rate of every trained scenario. The same config gives the same scenarios in every run. Any other training setting (`algo`, `seed`, `max_episode_steps`, ...) can be added to the config; the rest comes from `myGym/rddl/rddl_config.json`. Results, configs, logs and trained models of a run are kept in `myGym/trained_models/prag/<config name>_<date>_<time>/`.
+
+Sequences with `rotate` are created but do not pass the symbolic checker yet: a myGym task has no target orientation, so they cannot be run.
+
+### train_gpu
+
+Training on the GPU: thousands of worlds simulated at once in [Bullet 4](https://github.com/bulletphysics/bullet4), rollouts and learner on the same device. It reads the same config files as `train.py` and gives the same observations, actions, rewards and network switching, so the trained networks also run in PyBullet. Algorithms: `ppo`, `acktr`, `multippo`, `multiacktr`. So far for the robot `g1` with `joints_gripper` actions and chains of approach, grasp, move, drop, withdraw, follow.
+
+```bash
+cd myGym
+
+# Reach (task type A) with PPO, 4,096 worlds: about a minute for 20 M steps
+python train_gpu.py --env bullet4 -cfg configs/AGM.json --override task_type=A -a ppo -s 20000000 -l trained_models/gpu/reach
+
+# Approach, grasp, move with one network per subgoal
+python train_gpu.py --env bullet4 -cfg configs/AGM.json -a multippo -s 40000000 -l trained_models/gpu/agm
+
+# Test the trained networks: on the GPU, and the same networks in PyBullet
+python test_gpu.py -l trained_models/gpu/agm -e 1000
+python test_gpu.py -l trained_models/gpu/agm --env pybullet -n 12 -e 100
+
+# Export for test.py (to watch them in the GUI) and train.py
+python -m myGym.gpu.export -l trained_models/gpu/agm
+python test.py -cfg trained_models/gpu/agm/pybullet/train.json -g 1
+```
+
+MultiPPO and MultiACKTR reach about 95 % success on AGM in 40 M steps, which takes a few minutes. `--switch_penalty 1` brings back the chain reward as it was before `Rewarder._start_stage`: the first step of a new subgoal was charged the old subgoal's last distance minus the new one's first distance, which from grasp to move is a penalty of the whole object-goal distance. With it the networks learn to stop just before the grasp is complete.
+
+Needs an NVIDIA GPU, the conda env `mygym-gpu` (Python 3.12) and a CUDA build of Bullet 4's Python module Metamorphysics (CUDA toolkit 13). Measurements, the comparison with PyBullet and the open points are in [docs/gpu_benchmarks.md](docs/gpu_benchmarks.md) and [docs/gpu_backend_spike.md](docs/gpu_backend_spike.md); tests: `python unittest/test_gpu_algos.py` and `python unittest/test_gpu_task.py`.
+
 ### show
 
 The `interactive launcher for viewing training results and testing trained models.

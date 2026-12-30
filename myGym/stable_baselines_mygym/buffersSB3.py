@@ -504,18 +504,15 @@ class RolloutBuffer(BaseBuffer):
             ]
             for tensor in _tensor_names:
                 self.__dict__[tensor] = self.swap_and_flatten(self.__dict__[tensor])
+            # Order the steps by the network that owned them. Once per rollout and the owners with the data:
+            # get() is called once per epoch, and ordering the data again by owners that were left unordered
+            # handed steps to the wrong network from the second epoch on.
+            order = np.argsort(self.owners.flatten(), kind="stable")
+            for tensor in _tensor_names:
+                self.__dict__[tensor] = self.__dict__[tensor][order]
             self.generator_ready = True
 
         # Return everything, don't create minibatches
-
-        # Reordering arrays based on owner:
-        indexes = np.argsort(self.owners.flatten())
-        self.observations = self.observations[indexes]
-        self.actions = self.actions[indexes]
-        self.values = self.values[indexes]
-        self.log_probs = self.log_probs[indexes]
-        self.advantages = self.advantages[indexes]
-        self.returns = self.returns[indexes]
 
         # retrieve owner sizes (owner = index of network, owner size = how many steps have been done for each network):
         owner_sizes = []

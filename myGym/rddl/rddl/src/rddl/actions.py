@@ -20,7 +20,7 @@ from enum import Enum
 from typing import Callable
 
 from rddl import AtomicAction, Reward, Variable
-from rddl.entities import AbstractRotation, GraspableObject, Gripper, Location
+from rddl.entities import AbstractRotation, GraspableObject, Gripper, ObjectEntity
 from rddl.operators import NotOp, ParallelAndOp
 from rddl.predicates import (Exists, GripperAt, GripperOpen, IsHolding, IsReachable,
                              Near, ObjectAt, ObjectAtPose)
@@ -170,6 +170,11 @@ class Drop(AtomicAction):
 class Move(AtomicAction):
     """Carry a held object to a reachable target location.
 
+    The target is an ``ObjectEntity`` (another object, a table, ...), not any ``Location``:
+    ``Gripper`` is a ``Location`` too, and binding the target to a gripper made the sampler
+    invent a second gripper and emit "move the object to a gripper", which no robot can do.
+    The same restriction applies to :class:`Transform` and :class:`Follow`.
+
     Precondition: ``IsHolding(g, obj) AND IsReachable(g, loc)``.
     Effect (goal): ``ObjectAt(obj, loc)``.
     Reward: ``MoveReward.ABSOLUTE_REWARD`` (object-to-location distance).
@@ -178,7 +183,7 @@ class Move(AtomicAction):
     _VARIABLES = {
         "gripper": Gripper,
         "object": GraspableObject,
-        "location": Location
+        "location": ObjectEntity  # an object to move to; a bare Location would also admit grippers
     }
 
     REWARD_CLASS: Enum = MoveReward.ABSOLUTE_REWARD
@@ -242,7 +247,7 @@ class Transform(AtomicAction):
     _VARIABLES = {
         "gripper": Gripper,
         "object": GraspableObject,
-        "location": Location
+        "location": ObjectEntity  # an object to move to; a bare Location would also admit grippers
     }
 
     REWARD_CLASS: Enum = TransformReward.SIMPLE_REWARD
@@ -275,7 +280,7 @@ class Follow(AtomicAction):
     _VARIABLES = {
         "gripper": Gripper,
         "object": GraspableObject,
-        "location": Location
+        "location": ObjectEntity  # an object to move to; a bare Location would also admit grippers
     }
 
     REWARD_CLASS: Enum = FollowReward.SIMPLE_REWARD
