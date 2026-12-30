@@ -214,6 +214,10 @@ def main(argv=None) -> None:
                     world = int(worlds[0])
                     variant = int(recorded["variant"][world])
                     if variant not in renderers:
+                        # one PyBullet scene at a time: with a second one alive, the first draws the objects of the second
+                        for renderer in renderers.values():
+                            renderer.close()
+                        renderers.clear()
                         renderers[variant] = Renderer(setup, variant, options)
                     title = f"{METHODS[method]['label']} · {chain} · seed {seed} · scene {world}"
                     name = f"stage{index + 1}_{chain}_{kind}_scene{world:04d}"
