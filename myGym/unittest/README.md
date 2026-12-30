@@ -154,6 +154,32 @@ All dependencies from `pyproject.toml` must be installed:
 pip install -e .
 ```
 
+### Tests of myGym 5.0 (GPU training, MultiACKTR, ProtoActions)
+
+Run them from the folder `myGym`. The GPU tests run on the CPU and, when there is one, on the GPU (`--device cpu` or `--device cuda` picks one; `--only <text>` runs the tests whose name contains the text).
+
+| Test | What it checks | Needs |
+|---|---|---|
+| `test_v5_release.py` | What the README of version 5.0 promises, from the command line: its commands, config files and pictures exist; `train_gpu.py` trains `ppo`, `acktr`, `multippo` and `multiacktr` and `test_gpu.py` evaluates the run folders; the quickstart on the GPU simulator with evaluation and export for `test.py`; the experiment drivers start. | PyTorch; Bullet 4 for two of its nine tests (skipped with a note without it) |
+| `test_gpu_algos.py` | The runner of `myGym/gpu`: storage and GAE, PPO against Stable-Baselines3, K-FAC against the CPU implementation, routing of worlds and transitions to several networks, checkpoints and their conversion, learning of the toy tasks. | PyTorch, Stable-Baselines3 |
+| `test_gpu_task.py` | The GPU task against the PyBullet environment: observations, rewards step by step, switching of ProtoActions, replay of recorded PyBullet episodes. | Bullet 4, PyBullet |
+| `test_gpu_protoaction.py` | The tasks AGM, AGR and AGMR of the ProtoAction experiment on the GPU, pose steps, the hand-written reward, the library of networks. | Bullet 4 |
+| `test_gpu_composition.py` | Chains with drop, withdraw and repeated ProtoActions, the milestones of the growing chain and its stage rule. | Bullet 4 |
+| `test_multiacktr.py` | MultiACKTR for Stable-Baselines3: K-FAC statistics and natural gradient, routing, a two-stage task. | Stable-Baselines3 |
+| `test_universal_reward.py` | The reward of a chain of ProtoActions (`envs/rewards.py`): the settings of the eight ProtoActions, the terms of one step, tolerance with error cost and goal bonus, the start of the next ProtoAction. No simulator. | NumPy |
+| `test_protoaction.py` | The ProtoAction experiment in PyBullet (61 tests in parallel groups, 10 GB of memory; `--serial` runs them one after another). | PyBullet |
+
+```bash
+cd myGym
+python unittest/test_v5_release.py
+python unittest/test_gpu_algos.py
+python unittest/test_gpu_task.py
+python unittest/test_gpu_protoaction.py
+python unittest/test_gpu_composition.py
+python unittest/test_multiacktr.py
+python unittest/test_universal_reward.py
+```
+
 ## Running All Tests
 
 To run all tests in this directory:
