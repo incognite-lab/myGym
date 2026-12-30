@@ -1,6 +1,6 @@
 [project]
 name = "myGym"
-version = "4.0"
+version = "5.0"
 description = "myGym"
 authors = [
     {name = "Incognite group CIIRC CVUT", email = "michal.vavrecka@cvut.cz"},
