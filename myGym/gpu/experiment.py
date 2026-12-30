@@ -175,6 +175,17 @@ class Library:
                                     extra=dict(extra, network=name, algo=self.algo, updates=self.updates[name], steps=self.steps[name]))
 
 
+    def load(self, folder: str) -> None:
+        """Take every network stored in a folder by save(), each with a new learner (the optimizer's state is not stored)."""
+        for file in sorted(os.listdir(folder)):
+            if file.endswith(".pt"):
+                network, _, extra = checkpoint.load_network(os.path.join(folder, file), self.device)
+                name = file[:-3]
+                self.networks[name] = network
+                self.learners[name] = ALGORITHMS[self.algo](network, **self.settings)
+                self.updates[name], self.steps[name] = int(extra.get("updates", 0)), int(extra.get("steps", 0))
+
+
 def load_networks(folder: str, names: List[str], device) -> MultiPolicy:
     """The stored networks of a folder as a policy for the chain with these network names."""
     return MultiPolicy([checkpoint.load_network(os.path.join(folder, f"{name}.pt"), device)[0] for name in names]).to(device)

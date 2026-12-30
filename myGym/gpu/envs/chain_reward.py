@@ -243,7 +243,22 @@ class ChainReward:
             solved = solved & allowed
         last = self.owner >= self.num_networks - 1
         finished = solved & last
-        switched = solved & ~last
+        self.advance(solved & ~last, points, rotation)
+        return reward, finished
+
+    def rewards(self, points: torch.Tensor, gripper: torch.Tensor, rotation: Optional[torch.Tensor] = None) -> torch.Tensor:
+        """
+        The protoreward of the step for the active subgoal of every world, without any switch. For environments
+        that decide by themselves when a subgoal is over (envs/composition_task.py) and then call advance().
+        """
+        return self._calculate(points, gripper, rotation)[0]
+
+    def advance(self, switched: torch.Tensor, points: torch.Tensor, rotation: Optional[torch.Tensor] = None) -> None:
+        """
+        The worlds of `switched` go on to their next subgoal.
+
+        :param points, rotation: as in compute(), as the subgoal that takes over sees them (its target may differ)
+        """
         self.owner = torch.where(switched, self.owner + 1, self.owner)
         if not self.switch_penalty:
             # Rewarder._start_stage: the distance and the reward windows refer to the subgoal that takes over
@@ -257,7 +272,6 @@ class ChainReward:
             if self._temporal:
                 self._history = torch.where(switched[None, :, None], torch.zeros_like(self._history), self._history)
                 self._history_length = torch.where(switched, torch.zeros_like(self._history_length), self._history_length)
-        return reward, finished
 
     def state(self) -> Dict[str, torch.Tensor]:
         return {"owner": self.owner, "max_distance": self.max_distance, "previous_distance": self.previous_distance,

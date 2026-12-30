@@ -348,7 +348,8 @@ class ProtoActionEnv(VecEnv):
         change = (jacobian.transpose(1, 2) @ torch.linalg.solve(gram, wanted.unsqueeze(-1))).squeeze(-1)
         return torch.minimum(torch.maximum(q[:, self._arm] + change, self._action_low[:self.num_arm]), self._action_high[:self.num_arm])
 
-    def step(self, actions: torch.Tensor):
+    def _simulate(self, actions: torch.Tensor) -> None:
+        """One simulation step with the actions of the networks that act now: motors, magnet, held object."""
         sim, a, g = self.sim, self.num_arm, self.num_grip
         actions = actions.to(self.device, torch.float32)
         if actions.shape[1] < self.num_actions:      # a single network with pose steps gives fewer numbers
@@ -392,6 +393,8 @@ class ProtoActionEnv(VecEnv):
         sim.set_object_poses("actual", held_pose, self.held)
         self.episode_length_buf = self.episode_length_buf + 1
 
+    def step(self, actions: torch.Tensor):
+        self._simulate(actions)
         seen = self._observation()
         metric = seen["metric"]
         at = seen["gripper_to_object"] < self._gripper_at
