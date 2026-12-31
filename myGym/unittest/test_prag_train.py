@@ -25,7 +25,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from myGym import prag_train as pt
 from myGym.rddl.rddl_filters import task_signature
-from myGym.rddl.rddl_to_mygym import REASON_ROTATION
 
 # keys of a trainer config that mean nothing to myGym and must not reach a task config
 TRAINER_ONLY_KEYS = (set(pt.DEFAULTS) | {"objects", "protoactions"}) - {"eval_episodes"}
@@ -80,7 +79,7 @@ def test_config_errors_are_explained():
     expect_setup_error("unknown robot", "panda_gripper", robot="no_such_robot")
     expect_setup_error("no gripper", robot="kuka")
     expect_setup_error("no object model", "unicorn", objects=["apple", "unicorn"])
-    expect_setup_error("unknown predicate", "LeftOf", "Near", predicates=["GripperAt", "LeftOf"])
+    expect_setup_error("unknown predicate", "Hovering", "Near", predicates=["GripperAt", "Hovering"])
     expect_setup_error("unknown protoaction", "juggle", protoactions=["approach", "juggle"])
     expect_setup_error("approach", protoactions=["grasp", "move"])
     expect_setup_error("more than once", objects=["apple", "apple"])
@@ -133,15 +132,23 @@ def test_scenarios_are_created_and_checked_symbolically():
     # every distinct sequence is either passed or rejected for exactly one cause
     assert stats["created"] == stats["passed"] + stats["loops"] + stats["not_runnable"], stats
     assert stats["loops"] > 0
-    assert stats["reasons"][REASON_ROTATION] > 0, "Rotate sequences have to be rejected, with that reason"
+    turning = [scenario for scenario in passed if "R" in scenario.config["task_type"]]
+    assert turning, "sequences with a Rotate have to become myGym tasks"
+    assert all(scenario.config["task_objects"][0]["goal"]["rand_rot"] == 1 for scenario in turning), \
+        "the target of a task with a Rotate has to be turned: its orientation is the angle"
     assert sum(stats["reasons"].values()) == stats["not_runnable"]
 
     assert len({scenario.name for scenario in passed}) == len(passed), "a scenario is repeated"
     for scenario in passed:
         config = scenario.config
-        assert len(config["task_type"]) == 5 and "R" not in config["task_type"], config["task_type"]
+        assert len(config["task_type"]) == 5, config["task_type"]
         objects = config["task_objects"][0]
-        assert objects["init"]["urdf_name"] in setup["objects"] and objects["goal"]["urdf_name"] in setup["objects"]
+        assert objects["init"]["urdf_name"] in setup["objects"]
+        if "R" in config["task_type"] and "M" not in config["task_type"]:
+            # turned, but moved to no other object: the target is a pose, a model without a collision shape
+            assert objects["goal"]["urdf_name"].endswith("_target"), objects["goal"]
+        else:
+            assert objects["goal"]["urdf_name"] in setup["objects"]
         assert scenario.name.startswith(config["task_type"] + " " + objects["init"]["urdf_name"])
         assert (config["robot"], config["steps"], config["eval_freq"], config["eval_episodes"]) == ("g1", 3000, 3000, 7)
         predicates = config["predicates"][0]
@@ -331,7 +338,6 @@ def test_whole_run_prints_the_funnel_and_the_success_rates():
         assert count("Scenarios created") > count("Passed the symbolic checker") >= 3
         assert count("Passed the oraculum simulator checker") == 2
         assert count("Trained and evaluated") == 2
-        assert "Rotate needs a target orientation" in text
         assert text.count("30 %  (3/10)") == 2, text
         assert "not trained (failed the oraculum check)" in text
         assert sum(cmd[1] == pt.TRAIN_SCRIPT for cmd in fake.commands) == 2, "a failed scenario was trained"

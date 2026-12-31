@@ -185,10 +185,16 @@ def test_plans_a_config_cannot_hold_are_rejected():
     task["sequence"][3]["action_objects"]["location"] = bowl
     expect_rejected(task, "one target", "bowl1", reason=rddl_to_mygym.REASON_SECOND_TARGET)
 
-    task = make_task("AG")
-    task["all_objects"]["angle_1"] = "RandomRotation"
+    # a task has one target, so the object can be turned to one angle only
+    task = make_task("AGG")
+    task["all_objects"].update({"angle_1": "RandomRotation", "angle_2": "RandomRotation"})
     task["sequence"][1]["action_objects"]["angle"] = "angle_1"
-    expect_rejected(task, "step 2", "target orientation", reason=rddl_to_mygym.REASON_ROTATION)
+    task["sequence"][2]["action_objects"]["angle"] = "angle_2"
+    expect_rejected(task, "step 3", "second angle", reason=rddl_to_mygym.REASON_SECOND_ANGLE)
+
+    task = make_task("AG")
+    task["sequence"][1]["action_objects"]["angle"] = APPLE
+    expect_rejected(task, "step 2", "not a rotation")
 
     task = make_task("AG")
     task["sequence"][1]["action_objects"]["speed"] = "fast"

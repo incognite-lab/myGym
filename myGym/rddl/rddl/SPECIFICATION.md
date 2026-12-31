@@ -255,6 +255,15 @@ returning a bool. `SpatialPredicate` is a semantic marker subclass (no added beh
 | `ObjectAtPose` | object, angle:AbstractRotation | `object_at_pose` | `object_at_pose(object, angle)` |
 | `Exists` | entity:Entity | `exists` | `exists(entity)` |
 | `OnTop` | object_A, object_B | `on_top` | `on_top(object_A, object_B)` |
+| `GripperClosed` | gripper | `gripper_closed` | `gripper_closed(gripper)` |
+| `GripperAway` | gripper, object | `gripper_away` | `gripper_away(gripper, object)` |
+| `Upright`, `Empty`, `Lifted`, `AtRest` | object | `upright`, `empty`, `lifted`, `at_rest` | `<fn>(object)` |
+| `Touching`, `Inside`, `Far`, `Above`, `Below`, `LeftOf`, `RightOf`, `InFrontOf`, `Behind`, `NextTo` | object_A, object_B | `touching`, `inside`, `far`, `above`, `below`, `left_of`, `right_of`, `in_front_of`, `behind`, `next_to` | `<fn>(object_A, object_B)` |
+
+The last three rows are the remaining predicates of the myGym simulator (`myGym/envs/predicates.py`),
+created by `_simulator_predicate` at the end of `predicates.py`. No bundled action uses them, so the
+sequences the generator samples are unchanged; they are there for new actions and domains. A domain
+that does not map their functions still loads: each gets a stand-in that raises when it is called.
 
 **Evaluation contract:** only `decide()` is legal (cached `__call__`); `evaluate()` is
 forbidden. Some predicates pass resolved `.location` coordinates to the external fn

@@ -13,7 +13,8 @@ What it adds to the chain tasks of chain_task.py, each as the PyBullet environme
                 degrees. Chains that are no task of the experiment (A, AG) end inside the reward.
     predicates  a subgoal hands over only when its predicates hold (protoaction.common.chain_predicates):
                 the gripper within "gripper_at_distance" of the object after approach, and holding it
-                (closed, within 0.15 m) after the others
+                (closed, within 0.15 m) after the others. set_predicates() adds lists written as in a
+                PyBullet config, with any predicate of the simulator (gpu/envs/predicates.py)
     held object in chains with rotate it keeps the orientation it had relative to the gripper when it was
                 grasped (Robot.set_offset_quat / object_transform)
     rewards     protorewards with rotation and tolerances (chain_reward.py), or the hand-written reward
@@ -43,6 +44,7 @@ from myGym.gpu.envs.chain_reward import LETTERS, POINTS, ChainReward, gripper_me
 from myGym.gpu.envs.chain_task import ARM_COLLISION, MAGNET_DISTANCE, MYGYM_DIR, OBJECT_MASS, PYBULLET_FORCE_SCALE, object_urdf
 from myGym.gpu.envs.chain_task import euler_to_quat as base_quat
 from myGym.gpu.envs.handcrafted import HandcraftedReward
+from myGym.gpu.envs.predicates import POSE_TOLERANCE_DEG, Body, Scene, TensorPredicates, table_body
 from myGym.gpu.sim.backend import ObjectSpec, RobotSpec
 from myGym.gpu.sim.kinematics import euler_to_quat, quat_conjugate, quat_mul, quat_rotate, quat_to_rotvec, rotation_distance
 
@@ -129,8 +131,14 @@ class ProtoActionEnv(VecEnv):
         self._object_area = tensor(scene["object_area"]).reshape(3, 2)
         self._target_area = tensor(scene["target_area"]).reshape(3, 2)
         self._target_turn = tensor(scene.get("target_rot_range_deg", [0, 0, 0])) * (math.pi / 180.0)
-        spec = ObjectSpec("actual", "hull", variants=[hull_of(name) for name in self.object_names], mass=OBJECT_MASS,
+        hulls = [hull_of(name) for name in self.object_names]
+        spec = ObjectSpec("actual", "hull", variants=hulls, mass=OBJECT_MASS,
                           friction=1.0, position=self._object_area.mean(dim=1).tolist())
+        # the box around each object in its own frame, and the area the robot reaches, for the predicates
+        self._box_centre = tensor(np.stack([(hull.min(axis=0) + hull.max(axis=0)) / 2.0 for hull in hulls]))
+        self._box_half = tensor(np.stack([(hull.max(axis=0) - hull.min(axis=0)) / 2.0 for hull in hulls]))
+        self._reachable = tensor(robot_info["reachable"]) if "reachable" in robot_info else None
+        self.predicates: Optional[TensorPredicates] = None
         robot = RobotSpec(urdf=MYGYM_DIR + robot_info["path"], base_position=tuple(float(v) for v in robot_info["position"]),
                           base_orientation=tuple(base_quat(*robot_info["orientation"])),
                           init_joints=list(robot_info["default_joint_ori"]), max_force=self._max_force * PYBULLET_FORCE_SCALE,
@@ -171,6 +179,7 @@ class ProtoActionEnv(VecEnv):
         self._all = torch.ones(self.num_envs, dtype=torch.bool, device=self.device)
         self.goal_pose = torch.cat((self._target_area.mean(dim=1), self._identity)).expand(self.num_envs, 7).clone()
         self.held = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        self._start_pose = torch.cat((self._object_area.mean(dim=1), self._identity)).expand(self.num_envs, 7).clone()
         self.offset = self._identity.expand(self.num_envs, 4).clone()
         self.episode_length_buf = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
         self._max_owner = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
@@ -194,6 +203,7 @@ class ProtoActionEnv(VecEnv):
         if self.reward_mode not in ("protorewards", "handcrafted"):
             raise ValueError(f"reward_mode must be 'protorewards' or 'handcrafted', got {self.reward_mode!r}")
         self.chain = chain
+        self.predicates = None          # lists given with set_predicates() belong to the chain they were given for
         self.network_names = [LETTERS[letter] for letter in chain]
         self.goal_test = dict(self.setup["goal_test"]) if chain in TASKS else None
         self._rotation_matters = any(letter in chain for letter in "RT")        # Task.rotation_matters
@@ -219,6 +229,51 @@ class ProtoActionEnv(VecEnv):
         if self.reward_mode == "handcrafted":
             self.handcrafted = HandcraftedReward(chain, self.num_envs, self.device, self.setup.get("handcrafted"))
         return self.reset()
+
+    # ---- predicates ----------------------------------------------------------------------------------
+    def set_predicates(self, predicates, names: Optional[dict] = None) -> None:
+        """
+        Predicates to check besides the task's own, written as in a PyBullet config:
+        {"subgoal1": ["GripperAt(object1): True"], ..., "goal": ["Lifted(object1): True"]}.
+        The ProtoAction at position k of the chain hands over (the last one: is finished) only where the
+        list "subgoal<k>" (the last one: "goal") holds; "init" is not used, scenes are drawn from the
+        areas of the setup. Any predicate of the simulator can be named (gpu/envs/predicates.py).
+        The lists stay until the chain is changed; None removes them.
+
+        :param names: the names the lists use for the object and the target, e.g. those of a generated
+            task: {"apple1": "object", "banana1": "target"} (predicates.names_of(config) gives them).
+            Default: "object1" and "target1"; "object", "target" and "table" are always known.
+        """
+        if predicates is None:
+            self.predicates = None
+            return
+        names = {"object1": "object", "target1": "target"} if names is None else names
+        checks = TensorPredicates(predicates, names, bodies=("object", "target", "table"))
+        stages = [TensorPredicates.key_of(position, len(self.chain)) for position in range(len(self.chain))]
+        unused = sorted(key for key in checks.lists if key not in stages and key != "init")
+        if unused:
+            raise ValueError(f"the chain {self.chain} has the lists {', '.join(stages)}; no ProtoAction for: {', '.join(unused)}")
+        self.predicates = checks
+
+    def predicate_scene(self) -> Scene:
+        """What the predicates read (gpu/envs/predicates.py), from the state all worlds are in now."""
+        effector, actual, goal = self.sim.link_pose("endeffector"), self.sim.object_pose("actual"), self.goal_pose
+        metric = gripper_metric(self.sim.q[:, self._grip], self._grip_close, self._grip_open)
+        tolerance = (getattr(self, "goal_test", None) or {}).get("orientation_deg", POSE_TOLERANCE_DEG)
+        bodies = {
+            "object": Body(actual[:, :3], actual[:, 3:7], half=self._box_half[self.variant], centre=self._box_centre[self.variant],
+                           velocity=self.sim.object_velocity("actual"), start=self._start_pose, held=self.held),
+            "target": Body(goal[:, :3], goal[:, 3:7], solid=False),          # a pose only
+            "table": table_body(self.num_envs, self.device),                 # the plane the objects lie on
+        }
+        return Scene(bodies, effector[:, :3], metric, reachable=self._reachable,
+                     gripper_at_distance=self._gripper_at, pose_tolerance_deg=float(tolerance))
+
+    def _predicates_allow(self, stage: torch.Tensor) -> torch.Tensor:
+        """(N,) bool: the lists of set_predicates() hold for the ProtoAction every world is in (all true without lists)."""
+        if self.predicates is None:
+            return self._all
+        return self.predicates.after(stage, len(self.chain), self.predicate_scene())
 
     def single_shape(self):
         """(observation numbers, action numbers) of one network that serves the whole chain."""
@@ -370,6 +425,8 @@ class ProtoActionEnv(VecEnv):
         # magnet, from the state before the simulation step (Robot.apply_action)
         effector = sim.link_pose("endeffector")
         actual = sim.object_pose("actual")
+        # where the object started the episode (Lifted and Upright compare with it)
+        self._start_pose = torch.where((self.episode_length_buf == 0).unsqueeze(-1), actual, self._start_pose)
         metric = gripper_metric(q[:, self._grip], self._grip_close, self._grip_open)
         near = (effector[:, :3] - actual[:, :3]).norm(dim=-1) <= MAGNET_DISTANCE
         closed, opened = metric <= 0.15, metric >= 0.85
@@ -399,7 +456,7 @@ class ProtoActionEnv(VecEnv):
         metric = seen["metric"]
         at = seen["gripper_to_object"] < self._gripper_at
         holding = (metric <= 0.15) & (seen["gripper_to_object"] <= HOLDING_DISTANCE)
-        allowed = at & (holding | ~self._needs_hold[self.reward.owner])
+        allowed = at & (holding | ~self._needs_hold[self.reward.owner]) & self._predicates_allow(self.reward.owner)
         rewards, finished = self.reward.compute(seen["points"], metric, seen["rotation"], allowed)
         if self.goal_test is not None:
             success = seen["object_to_goal"] <= self.goal_test["position"]

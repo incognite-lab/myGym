@@ -161,6 +161,7 @@ Run them from the folder `myGym`. The GPU tests run on the CPU and, when there i
 | Test | What it checks | Needs |
 |---|---|---|
 | `test_v5_release.py` | What the README of version 5.0 promises, from the command line: its commands, config files and pictures exist; `train_gpu.py` trains `ppo`, `acktr`, `multippo` and `multiacktr` and `test_gpu.py` evaluates the run folders; the quickstart on the GPU simulator with evaluation and export for `test.py`; the experiment drivers start. | PyTorch; Bullet 4 for two of its nine tests (skipped with a note without it) |
+| `test_predicate_layers.py` | The predicates are the same in the simulator, the task generator, the translation of generated tasks and as tensors for the GPU tasks: same names, same verdicts on random scenes; `ObjectAtPose`, `Lifted`, `AtRest`, `GripperAway`; tasks with a Rotate become myGym tasks; a generated task's predicates gate the stages of a GPU task. | PyTorch; Bullet 4 for one of its eight tests (skipped with a note without it) |
 | `test_gpu_algos.py` | The runner of `myGym/gpu`: storage and GAE, PPO against Stable-Baselines3, K-FAC against the CPU implementation, routing of worlds and transitions to several networks, checkpoints and their conversion, learning of the toy tasks. | PyTorch, Stable-Baselines3 |
 | `test_gpu_task.py` | The GPU task against the PyBullet environment: observations, rewards step by step, switching of ProtoActions, replay of recorded PyBullet episodes. | Bullet 4, PyBullet |
 | `test_gpu_protoaction.py` | The tasks AGM, AGR and AGMR of the ProtoAction experiment on the GPU, pose steps, the hand-written reward, the library of networks. | Bullet 4 |
@@ -173,6 +174,7 @@ Run them from the folder `myGym`. The GPU tests run on the CPU and, when there i
 ```bash
 cd myGym
 python unittest/test_v5_release.py
+python unittest/test_predicate_layers.py
 python unittest/test_gpu_algos.py
 python unittest/test_gpu_task.py
 python unittest/test_gpu_protoaction.py
