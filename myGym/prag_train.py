@@ -320,6 +320,39 @@ def create_scenarios(setup: dict, base: dict) -> tuple:
     return passed, stats
 
 
+def chain_family(setup: dict, max_length: int = 8, samples: int = 600, seed: int = 1) -> dict:
+    """The protoaction sequences the generator gives for a setup, length by length, without the simulator.
+
+    For every length from 1 on, `samples` sequences are sampled and those that go in circles are
+    left out (find_degeneracy). What is left is counted once per order of protoactions, whatever
+    the objects ("AGM" for approach, grasp, move). The search ends at the first length above 1 that
+    gives no sequence, or at max_length.
+
+    Returns {"chains": [code, ...] ordered by length and then by letters,
+             "lengths": {length: {"sampled", "orders_sampled", "in_circles", "kept": {code: tasks}}}}
+    where "tasks" is the number of distinct tasks of a chain (the same chain on other kinds of objects).
+    """
+    lengths, chains = {}, []
+    for length in range(1, max_length + 1):
+        orders, kept = collections.Counter(), collections.OrderedDict()
+        sampled, rounds = 0, 0
+        while sampled < samples:
+            count = min(SAMPLES_PER_ROUND, samples - sampled)
+            for task in _sample_sequences(dict(setup, sequence_length=length), count, seed + rounds):
+                code = "".join(ACTION_TO_CODE[action.lower()] for action in task["action_list"])
+                orders[code] += 1
+                if find_degeneracy(task) is None:
+                    kept.setdefault(code, set()).add(task_signature(task))
+            sampled += count
+            rounds += 1
+        lengths[length] = {"sampled": sampled, "orders_sampled": len(orders), "in_circles": len(orders) - len(kept),
+                           "kept": {code: len(kept[code]) for code in sorted(kept)}}
+        chains += sorted(kept)
+        if length > 1 and not kept:
+            break
+    return {"chains": chains, "lengths": lengths}
+
+
 def select_scenarios(passed: list, wanted: int) -> list:
     """Take up to `wanted` scenarios, going round the different protoaction sequences in turn."""
     by_sequence = collections.OrderedDict()

@@ -16,9 +16,13 @@ It is the scene of envs/protoaction_task.py with these differences:
                 above the height the object rests at, at least "place_min_distance" from where the object
                 starts, turned about the vertical axis only. The final target floats as in
                 protoaction_task.py; it is the target of a rotate or transform that ends the chain
-                (AGMDWAGR). A rotate or transform that is followed by other ProtoActions (AGRDW) goes for
-                the place target, in position and orientation, so that the object can be put down there.
-                The observation shows the target of the part of the chain that is active.
+                (AGMDWAGR) or that is followed by a move or follow, which then carries the object on to
+                the place target (AGRMD). A rotate or transform that is followed by a drop (AGRDW) goes
+                for the place target, in position and orientation, so that the object can be put down
+                there. A drop or withdraw in a chain that has not carried the object anywhere (AGD, AW)
+                has the place the object started at as its target: the object is put down where it was
+                picked up, or left where it lies. The observation shows the target of the part of the
+                chain that is active (target_kinds() gives the rule).
     drop        the gripper opens and lets the object go (the magnet of the parent class); the milestone
                 asks for the object at rest at the place target. For an object on the table the distance
                 to the place target is measured along the table: Move brings the held object within the
@@ -27,7 +31,10 @@ It is the scene of envs/protoaction_task.py with these differences:
     withdraw    the gripper goes back to where it started, open, and the object stays where it was put
     code        with `phase_input` = P the observation holds a one-hot code of the active part of the
                 chain (P numbers) after the 42 numbers of the scene: what a single network needs to tell
-                e.g. the second approach of AGMDWA from the first
+                e.g. the second approach of AGMDWA from the first. With `phase_code` = "letter" the code
+                names the ProtoAction of the active part instead of its place in the chain (the order of
+                ORDER), so that it means the same in every chain: for one network that is trained on
+                several chains one after another
     episodes    at most "steps_per_protoaction" steps for every ProtoAction of the chain
     rewards     protorewards (chain_reward.py; the reward of a step is that of the part it was made in),
                 or the staged hand-written reward of a single network (handcrafted.StagedHandcrafted)
@@ -54,7 +61,9 @@ DEFAULTS = {
 }
 PLACE_TRIES = 6                     # place targets drawn per scene; the first that is far enough from the object is taken
 ORDER = "AGMDWRTF"                  # the letters in the order of the rows of CompositionEnv._milestone
-FINAL_LETTERS = "RT"                # ProtoActions that go for the final target when they end the chain
+FINAL_LETTERS = "RT"                # ProtoActions that go for the final target when they end the chain or a move follows
+CARRY_LETTERS = "MF"                # ProtoActions that carry the object to the place target
+PLACE, FINAL, START = 0, 1, 2       # the target of a part of the chain (target_kinds)
 MILESTONES = {
     "A": "gripper within the grasp distance of the object, gripper open",
     "G": "object held, gripper closed",
@@ -67,19 +76,51 @@ MILESTONES = {
 }
 
 
+def target_kinds(chain: str) -> list:
+    """
+    The target of every part of a chain: PLACE, FINAL or START.
+
+        rotate, transform   FINAL when it ends the chain or a move or follow comes next, else PLACE
+        move, follow        PLACE
+        drop, withdraw      PLACE when the object was carried before (by any of the four above), else START
+        approach, grasp     PLACE (no target of their own; the observation shows where the object will go)
+    """
+    kinds, carried = [], False
+    for k, letter in enumerate(chain):
+        if letter in FINAL_LETTERS:
+            ends = k == len(chain) - 1 or chain[k + 1] in CARRY_LETTERS
+            kinds.append(FINAL if ends else PLACE)
+            carried = True
+        elif letter in CARRY_LETTERS:
+            kinds.append(PLACE)
+            carried = True
+        elif letter in "DW":
+            kinds.append(PLACE if carried else START)
+        else:
+            kinds.append(PLACE)
+    return kinds
+
+
 class CompositionEnv(ProtoActionEnv):
     """
     :param setup: the setup of the experiment; its part "composition" may change DEFAULTS
     :param chain: the chain to start with, e.g. "AGMDW"
     :param phase_input: P > 0 puts a one-hot code of the active part of the chain into the observation
         (P numbers, chains of at most P ProtoActions); 0: no code
+    :param phase_code: "index": the code is the place of the active part in the chain; "letter": the
+        ProtoAction of the active part (needs P >= the number of ProtoActions, 8)
     Other parameters as ProtoActionEnv.
     """
 
     def __init__(self, setup: dict, chain: str = "A", num_envs: int = 4096, device="cuda", seed: int = 0,
                  reward_mode: str = "protorewards", interface: Union[None, str, dict] = None, phase_input: int = 0,
-                 damping: float = 0.02, backend_options: Optional[dict] = None):
+                 damping: float = 0.02, backend_options: Optional[dict] = None, phase_code: str = "index"):
         self.phase_input = int(phase_input)
+        if phase_code not in ("index", "letter"):
+            raise ValueError(f"phase_code must be 'index' or 'letter', got {phase_code!r}")
+        if phase_code == "letter" and 0 < self.phase_input < len(ORDER):
+            raise ValueError(f"a code of the ProtoAction needs {len(ORDER)} numbers, phase_input is {self.phase_input}")
+        self.phase_code = phase_code
         self.options = dict(DEFAULTS, **setup.get("composition", {}))
         unknown = set(self.options) - set(DEFAULTS)
         if unknown:
@@ -108,8 +149,8 @@ class CompositionEnv(ProtoActionEnv):
         self.network_names = list(dict.fromkeys(self.stage_names))
         self._stage_network = torch.tensor([self.network_names.index(name) for name in self.stage_names], device=device)
         self._letter = torch.tensor([ORDER.index(letter) for letter in chain], device=device)
-        self._final_stage = torch.tensor([letter in FINAL_LETTERS and k == len(chain) - 1 for k, letter in enumerate(chain)],
-                                         dtype=torch.bool, device=device)
+        self._target_kind = torch.tensor(target_kinds(chain), device=device)
+        self._final_stage = self._target_kind == FINAL
         self.goal_test = dict(self.setup["goal_test"])
         self._rotation_matters = any(letter in FINAL_LETTERS for letter in chain)
         self._orientation_held = self._rotation_matters or self.setup.get("held_object_turns") == "always"
@@ -140,6 +181,7 @@ class CompositionEnv(ProtoActionEnv):
             self._place_area = torch.tensor(area, dtype=torch.float32, device=device).reshape(2, 2)
         self.place_pose = self.goal_pose.clone()
         self.final_pose = self.goal_pose.clone()
+        self.start_pose = self.goal_pose.clone()                # where the object started, "place_lift" above the table
         self._rest = torch.zeros(self.num_envs, dtype=torch.long, device=device)
         self._rows = torch.arange(self.num_envs, device=device)
 
@@ -182,7 +224,9 @@ class CompositionEnv(ProtoActionEnv):
         if self.phase_input:
             if stage is None:
                 stage = self.reward.owner if hasattr(self, "reward") else torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
-            code = torch.nn.functional.one_hot(stage.clamp(max=self.phase_input - 1), self.phase_input).float()
+            # (the parent measures the observation before the first chain is set: any code will do there)
+            number = self._letter[stage] if self.phase_code == "letter" and hasattr(self, "_letter") else stage
+            code = torch.nn.functional.one_hot(number.clamp(max=self.phase_input - 1), self.phase_input).float()
             vector = seen["vector"]
             scene = vector.shape[1] - WAY_NUMBERS
             seen["vector"] = torch.cat((vector[:, :scene], code, vector[:, scene:]), dim=1)
@@ -208,7 +252,11 @@ class CompositionEnv(ProtoActionEnv):
         chosen = mask.unsqueeze(-1)
         self.place_pose = torch.where(chosen, new_place, self.place_pose)
         self.final_pose = torch.where(chosen, new_final, self.final_pose)
-        self.goal_pose = torch.where(chosen, new_final if bool(self._final_stage[0]) else new_place, self.goal_pose)
+        new_start = new_actual.clone()
+        new_start[:, 2] += float(self.options["place_lift"])
+        self.start_pose = torch.where(chosen, new_start, self.start_pose)
+        first = (new_place, new_final, new_start)[int(self._target_kind[0])]
+        self.goal_pose = torch.where(chosen, first, self.goal_pose)
         self.held = self.held & ~mask
         self.offset = torch.where(chosen, self._identity, self.offset)
         self.episode_length_buf = torch.where(mask, torch.zeros_like(self.episode_length_buf), self.episode_length_buf)
@@ -269,7 +317,8 @@ class CompositionEnv(ProtoActionEnv):
         if bool(switched.any()):
             # the next part of the chain: its target, its distances, its potential
             new_stage = stage + switched.long()
-            target = torch.where(self._final_stage[new_stage].unsqueeze(-1), self.final_pose, self.place_pose)
+            kind = self._target_kind[new_stage].unsqueeze(-1)
+            target = torch.where(kind == FINAL, self.final_pose, torch.where(kind == START, self.start_pose, self.place_pose))
             self.goal_pose = torch.where(switched.unsqueeze(-1), target, self.goal_pose)
             seen = self._observation(new_stage)
             self.reward.advance(switched, seen["points"], seen["rotation"])

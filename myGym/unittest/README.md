@@ -165,6 +165,7 @@ Run them from the folder `myGym`. The GPU tests run on the CPU and, when there i
 | `test_gpu_task.py` | The GPU task against the PyBullet environment: observations, rewards step by step, switching of ProtoActions, replay of recorded PyBullet episodes. | Bullet 4, PyBullet |
 | `test_gpu_protoaction.py` | The tasks AGM, AGR and AGMR of the ProtoAction experiment on the GPU, pose steps, the hand-written reward, the library of networks. | Bullet 4 |
 | `test_gpu_composition.py` | Chains with drop, withdraw and repeated ProtoActions, the milestones of the growing chain and its stage rule. | Bullet 4 |
+| `test_gpu_prag_family.py` | The task family of the PRAG generator on the GPU: the generator gives the same sixteen chains, their order and targets, drop and withdraw where nothing was carried, the code of the ProtoAction for a single network, the driver and its report from the command line. | Bullet 4 for five of its eleven tests |
 | `test_multiacktr.py` | MultiACKTR for Stable-Baselines3: K-FAC statistics and natural gradient, routing, a two-stage task. | Stable-Baselines3 |
 | `test_universal_reward.py` | The reward of a chain of ProtoActions (`envs/rewards.py`): the settings of the eight ProtoActions, the terms of one step, tolerance with error cost and goal bonus, the start of the next ProtoAction. No simulator. | NumPy |
 | `test_protoaction.py` | The ProtoAction experiment in PyBullet (61 tests in parallel groups, 10 GB of memory; `--serial` runs them one after another). | PyBullet |
@@ -176,6 +177,7 @@ python unittest/test_gpu_algos.py
 python unittest/test_gpu_task.py
 python unittest/test_gpu_protoaction.py
 python unittest/test_gpu_composition.py
+python unittest/test_gpu_prag_family.py
 python unittest/test_multiacktr.py
 python unittest/test_universal_reward.py
 ```

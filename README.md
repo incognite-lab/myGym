@@ -129,8 +129,9 @@ python show.py                   # view results and test trained models
 ### ProtoAction experiments
 
 ```bash
-python -m myGym.gpu.experiment --help
-python -m myGym.gpu.compositionality --help
+python -m myGym.gpu.experiment --help          # AGM, AGR, AGMR with four methods
+python -m myGym.gpu.compositionality --help    # one chain that grows from one ProtoAction to eight
+python -m myGym.gpu.prag_family --help         # all sixteen tasks the PRAG generator gives for six ProtoActions
 ```
 
 They compare the ProtoAction library with classical PPO and with training from scratch, and write reports and videos. The PyBullet version is described in [myGym/protoaction/README.md](myGym/protoaction/README.md).
