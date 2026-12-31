@@ -6,23 +6,29 @@ this file contains
 
 
 The implemented predicates are:
- unary predicates:
-    IsReachable (G)
-    Upright
-    Empty
+ predicates of the gripper (the gripper itself is not written in a config: GripperAt(obj)):
+    IsReachable (G)   (old name: Reachable)
     GripperAt
      -see ObjectAt
+    GripperAway
     GripperStatus
      -GripperClosed, GripperOpen
     IsHolding
 
- binary predicates:
+ predicates of one object:
+    Upright
+    Empty
+    Lifted
+    AtRest
+
+ predicates of two objects:
     Touching
     OnTop     (G)
     Inside    (G)
     Near
     Far
     ObjectAt  (G)
+    ObjectAtPose
     Above     (G)
     Below     (G)
     LeftOf    (G)
@@ -32,7 +38,10 @@ The implemented predicates are:
     NextTo    (G)
 
  - (G) = able to generate sampling area for placing objects
- - gripper predicates are used without gripper parameter in config file - GripperAt(obj)
+ - PREDICATES is the table of all of them by the name used in a config; PREDICATE_NAMES lists the names.
+   The same names exist in the task generator (rddl/rddl/src/rddl/predicates.py), in the translation of
+   generated tasks (rddl/rddl_to_mygym.py) and as tensors for the GPU tasks (gpu/envs/predicates.py);
+   unittest/test_predicate_layers.py checks that the four agree.
 
 Predicate checkers:
  PredicateResolver and its child classes:
@@ -81,6 +90,11 @@ TOLERANCE_DEG = 15     # rotation tolerance for upright position
 CLOSE = 0.02           # max dist to be close enough
 FAR = 2                # min dist to be far enough
 MAX_HEIGHT = 0.5         # max sampling height for above predicate
+POSE_TOLERANCE_DEG = 15  # ObjectAtPose: largest angle between the two orientations
+LIFT_HEIGHT = 0.03       # Lifted: metres above the height the object started the episode at
+REST_SPEED = 0.05        # AtRest: largest speed of the object in m/s ...
+REST_TURN = 0.5          # ... and largest turning speed in rad/s
+AWAY = 0.1               # GripperAway: the gripper is further than this from the object (m)
 
 
 # ---------- area / geometry helpers ----------
@@ -677,14 +691,14 @@ class LeftOf(AreaPredicate):
 
     def check(self, obj1, obj2) -> bool:
         """
-        Return True if max obj1 Y <= min obj2 Y
+        Return True if min obj1 Y >= max obj2 Y: the whole of obj1 lies towards +Y of obj2
+        (the robot looks along +X, so +Y is its left). Boxes that overlap along Y are neither
+        left nor right of each other, as with InFrontOf and Behind along X.
         """
-        
-        _, obj1_max = get_bounding_box_limits(obj1)
-        obj2_min, _ = get_bounding_box_limits(obj2)
+        obj1_min, _ = get_bounding_box_limits(obj1)
+        _, obj2_max = get_bounding_box_limits(obj2)
 
-        # 1. max obj1 Y >= min obj2 Y
-        return obj1_max[1] >= (obj2_min[1] + TOLERANCE)
+        return obj1_min[1] >= (obj2_max[1] - TOLERANCE)
 
     def compute_area(self, obj1_urdf: str, obj2, env=None, neg: bool = False) -> Area:
         """
@@ -712,7 +726,7 @@ class RightOf(AreaPredicate):
 
     def check(self, obj1, obj2) -> bool:
         """
-        Return True if min obj1 Y >= max obj2 Y
+        Return True if max obj1 Y <= min obj2 Y
         """
         return LeftOf().check(obj2, obj1)
 
@@ -929,6 +943,122 @@ class IsHolding(Predicate):
         return distance <= self.DISTANCE_THRESHOLD
 
 
+class GripperAway(Predicate):
+    """
+    Check whether the gripper has left the object: further than AWAY from it. GripperAt: False
+    already holds a millimetre beyond the GripperAt distance; this asks for a real gap, which is
+    what a Withdraw is for.
+    """
+
+    def check(self, gripper, obj, distance=None) -> bool:
+        gap = get_point_distance(gripper.get_position(), obj.get_position()[:3])
+        return gap > (AWAY if distance is None else distance)
+
+
+class ObjectAtPose(Predicate):
+    """
+    Check whether obj1 is turned the way obj2 is (the effect of a Rotate): the angle of the one
+    rotation that takes the first orientation to the second is within the tolerance. Positions
+    are not compared; ObjectAt or Near do that.
+    """
+
+    def check(self, obj, target_obj, tolerance_deg=None) -> bool:
+        """
+        tolerance_deg: largest angle in degrees; POSE_TOLERANCE_DEG when it is not given
+        """
+        return self.angle_deg(obj.get_orientation(), target_obj.get_orientation()) <= (
+            POSE_TOLERANCE_DEG if tolerance_deg is None else tolerance_deg)
+
+    @staticmethod
+    def angle_deg(quat_a, quat_b) -> float:
+        """Angle in degrees between two orientations given as quaternions (x, y, z, w)."""
+        quat_a, quat_b = np.asarray(quat_a, dtype=float), np.asarray(quat_b, dtype=float)
+        norms = np.linalg.norm(quat_a) * np.linalg.norm(quat_b)
+        if norms == 0:
+            return 180.0
+        # a quaternion and its negative are the same orientation, so the sign of the dot product is dropped
+        return float(np.degrees(2.0 * np.arccos(np.clip(abs(np.dot(quat_a, quat_b)) / norms, 0.0, 1.0))))
+
+
+class Lifted(Predicate):
+    """
+    Check whether the object has been raised: more than LIFT_HEIGHT above the height it started
+    the episode at. IsHolding is true for an object that lies on the table under a closed gripper;
+    together with Lifted it says the object really left the table.
+    """
+
+    def check(self, obj) -> bool:
+        return obj.get_position()[2] - obj.init_position[2] > LIFT_HEIGHT
+
+
+class AtRest(Predicate):
+    """
+    Check whether the object lies still by itself (the end of a Drop): it is not carried by the
+    gripper and its speed and its turning speed are below REST_SPEED and REST_TURN. An object in
+    the gripper is not at rest, however slowly the gripper moves.
+    """
+
+    def check(self, obj, gripper=None) -> bool:
+        if gripper is not None and obj in getattr(gripper, "magnetized_objects", {}):
+            return False
+        linear, angular = obj.p.getBaseVelocity(obj.uid)
+        return bool(np.linalg.norm(linear) < REST_SPEED and np.linalg.norm(angular) < REST_TURN)
+
+
+
+# ---------- the table of predicates ----------
+
+@dataclass(frozen=True)
+class CheckContext:
+    """Settings of the environment that some predicates read (None: the predicate's own value)."""
+    grip_type: str | None = None                # IsReachable: the kind of grasp
+    gripper_at_distance: float | None = None    # GripperAt: metres
+    pose_tolerance_deg: float | None = None     # ObjectAtPose: degrees
+
+
+def _of_objects(predicate_cls):
+    """Check of a predicate whose arguments are the objects named in the config, in that order."""
+    return lambda objects, args, context: predicate_cls().check(*(objects[name] for name in args))
+
+
+# name in a config -> (number of arguments, check(objects by name, argument names, CheckContext) -> bool)
+PREDICATES = {
+    # the gripper; the robot's own gripper is not written among the arguments
+    "IsReachable": (1, lambda o, a, c: IsReachable().check(o["robot"], o[a[0]], c.grip_type)),
+    "GripperAt": (1, lambda o, a, c: ObjectAt().check(o["gripper"], o[a[0]], distance=c.gripper_at_distance)),
+    "GripperAway": (1, lambda o, a, c: GripperAway().check(o["gripper"], o[a[0]])),
+    "GripperOpen": (0, lambda o, a, c: GripperStatus().check(o["gripper"], "open")),
+    "GripperClosed": (0, lambda o, a, c: GripperStatus().check(o["gripper"], "close")),
+    "IsHolding": (1, lambda o, a, c: IsHolding().check(o["gripper"], o[a[0]])),
+    # one object
+    "Upright": (1, _of_objects(Upright)),
+    "Empty": (1, _of_objects(Empty)),
+    "Lifted": (1, _of_objects(Lifted)),
+    "AtRest": (1, lambda o, a, c: AtRest().check(o[a[0]], o.get("gripper"))),
+    # two objects
+    "Touching": (2, _of_objects(Touching)),
+    "OnTop": (2, _of_objects(OnTop)),
+    "Inside": (2, _of_objects(Inside)),
+    "Near": (2, _of_objects(Near)),
+    "Far": (2, _of_objects(Far)),
+    "ObjectAt": (2, _of_objects(ObjectAt)),
+    "ObjectAtPose": (2, lambda o, a, c: ObjectAtPose().check(o[a[0]], o[a[1]], c.pose_tolerance_deg)),
+    "Above": (2, _of_objects(Above)),
+    "Below": (2, _of_objects(Below)),
+    "LeftOf": (2, _of_objects(LeftOf)),
+    "RightOf": (2, _of_objects(RightOf)),
+    "InFrontOf": (2, _of_objects(InFrontOf)),
+    "Behind": (2, _of_objects(Behind)),
+    "NextTo": (2, _of_objects(NextTo)),
+}
+# older configs call IsReachable by the name the generator once used
+PREDICATE_ALIASES = {"Reachable": "IsReachable"}
+PREDICATE_NAMES = tuple(PREDICATES)
+# GripperOpen and GripperClosed are not each other's negation (the gripper also has a neutral
+# state), so "GripperOpen(): False" asks for a closed gripper and the other way round.
+_GRIPPER_OPPOSITE = {"GripperOpen": "GripperClosed", "GripperClosed": "GripperOpen"}
+
+
 
 # ---------- predicate parsing / resolving ----------
 
@@ -950,6 +1080,14 @@ class PredicateResolver:
         """
         Return True if all of the selected predicates are satisfied
         """
+        return not self.get_failed_predicates(placed_objects, env, predicates, grip_type, first_only=True)
+
+    def get_failed_predicates(self, placed_objects: dict, env, predicates: dict, grip_type: str | None = None,
+                              first_only: bool = False) -> list[str]:
+        """
+        Return the selected predicates that are not satisfied, written as in the config
+        (an empty list when all hold). first_only stops at the first one.
+        """
         if self.predicate_key is None:
             raise NotImplementedError("predicate_key must be defined in child class")
 
@@ -957,16 +1095,21 @@ class PredicateResolver:
 
         if not selected_predicates:
             # no restriction for object placement
-            return True
+            return []
 
         objects_by_name = self._build_object_lookup(env, placed_objects)
         # None unless the environment was given its own distance for GripperAt (GymEnv, gripper_at_distance)
         gripper_at_distance = getattr(env, "gripper_at_distance", None)
-        for predicate in self._parse_predicates(selected_predicates):
-            if not self._check_predicate(predicate, objects_by_name, grip_type, gripper_at_distance):
-                return False
+        # ObjectAtPose uses the orientation tolerance of the goal test when the environment has one
+        pose_tolerance_deg = (getattr(env, "goal_test", None) or {}).get("orientation_deg")
+        failed = []
+        for text, predicate in zip(selected_predicates, self._parse_predicates(selected_predicates)):
+            if not self._check_predicate(predicate, objects_by_name, grip_type, gripper_at_distance, pose_tolerance_deg):
+                failed.append(text.strip())
+                if first_only:
+                    break
 
-        return True
+        return failed
     
     
     @staticmethod
@@ -1016,97 +1159,34 @@ class PredicateResolver:
 
     @staticmethod
     def _check_predicate(predicate: PredicateCall, objects_by_name: dict, grip_type: str | None = None,
-                         gripper_at_distance: float | None = None) -> bool:
+                         gripper_at_distance: float | None = None,
+                         pose_tolerance_deg: float | None = None) -> bool:
         """
         Evaluate predicate and apply negation. Returns the final bool.
 
         gripper_at_distance: metres within which the gripper counts as being at an object
         (GripperAt); CLOSE when it is not given.
+        pose_tolerance_deg: degrees within which two orientations count as the same
+        (ObjectAtPose); POSE_TOLERANCE_DEG when it is not given.
         """
+        name = PREDICATE_ALIASES.get(predicate.predicate, predicate.predicate)
+        negated = predicate.negated
+        if negated and name in _GRIPPER_OPPOSITE:
+            name, negated = _GRIPPER_OPPOSITE[name], False
+        if name not in PREDICATES:
+            raise ValueError(f"Unknown predicate: {predicate.predicate}; known: {', '.join(PREDICATE_NAMES)}")
 
-        gripper = objects_by_name.get("gripper")
+        arity, check = PREDICATES[name]
+        if len(predicate.args) != arity:
+            raise ValueError(f"{predicate.predicate} expects {arity} argument(s), got {predicate.args}")
+        unknown = [arg for arg in predicate.args if arg not in objects_by_name]
+        if unknown:
+            raise ValueError(f"{predicate.predicate}({', '.join(predicate.args)}): no object named "
+                             f"{', '.join(unknown)} in the scene; there are: {', '.join(sorted(objects_by_name))}")
 
-        if predicate.predicate == "GripperOpen":
-            status = "close" if predicate.negated else "open"  # Open/Closed are not logic complements (neutral state)
-            return GripperStatus().check(gripper, status)
-
-        if predicate.predicate == "GripperClosed":
-            status = "open" if predicate.negated else "close"
-            return GripperStatus().check(gripper, status)
-
-
-        if predicate.predicate == "IsReachable":
-            obj_name = predicate.args[0]
-            result = IsReachable().check(objects_by_name["robot"], objects_by_name[obj_name], grip_type)
-
-        elif predicate.predicate == "OnTop":
-            obj_name, support_name = predicate.args
-            result = OnTop().check(objects_by_name[obj_name], objects_by_name[support_name])
-
-        elif predicate.predicate == "Touching":
-            obj1_name, obj2_name = predicate.args
-            result = Touching().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "Near":
-            obj1_name, obj2_name = predicate.args
-            result = Near().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "ObjectAt":
-            obj_name, target_name = predicate.args
-            result = ObjectAt().check(objects_by_name[obj_name], objects_by_name[target_name])
-
-        elif predicate.predicate == "GripperAt":
-            target_name = predicate.args[0]
-            result = ObjectAt().check(gripper, objects_by_name[target_name], distance=gripper_at_distance)
-
-        elif predicate.predicate == "IsHolding":
-            target_name = predicate.args[0]
-            result = IsHolding().check(gripper, objects_by_name[target_name])
-
-        elif predicate.predicate == "Above":
-            obj1_name, obj2_name = predicate.args
-            result = Above().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "Below":
-            obj1_name, obj2_name = predicate.args
-            result = Below().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "LeftOf":
-            obj1_name, obj2_name = predicate.args
-            result = LeftOf().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "RightOf":
-            obj1_name, obj2_name = predicate.args
-            result = RightOf().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "InFrontOf":
-            obj1_name, obj2_name = predicate.args
-            result = InFrontOf().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "Behind":
-            obj1_name, obj2_name = predicate.args
-            result = Behind().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "NextTo":
-            obj1_name, obj2_name = predicate.args
-            result = NextTo().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "Far":
-            obj1_name, obj2_name = predicate.args
-            result = Far().check(objects_by_name[obj1_name], objects_by_name[obj2_name])
-
-        elif predicate.predicate == "Upright":
-            obj_name = predicate.args[0]
-            result = Upright().check(objects_by_name[obj_name])
-
-        elif predicate.predicate == "Empty":
-            obj_name = predicate.args[0]
-            result = Empty().check(objects_by_name[obj_name])
-
-        else:
-            raise ValueError(f"Unknown predicate: {predicate.predicate}")
-
-        return (not result) if predicate.negated else result
+        context = CheckContext(grip_type, gripper_at_distance, pose_tolerance_deg)
+        result = bool(check(objects_by_name, predicate.args, context))
+        return (not result) if negated else result
 
     @staticmethod
     def _build_object_lookup(env, placed_objects: dict) -> dict:

@@ -10,10 +10,18 @@ Some predicates pass resolved `.location` coordinates to their external
 function (`Near`, `ObjectAt`); others pass the entity objects themselves
 (`GripperAt`, `IsHolding`, ...) and rely on the simulator function to resolve
 them.
+
+The second half of the file holds the other predicates the myGym simulator can
+check (myGym/envs/predicates.py), so that actions and domains can use every one
+of them: `GripperClosed`, `GripperAway`, `Upright`, `Empty`, `Lifted`, `AtRest`,
+`Touching`, `Inside`, `Far`, `Above`, `Below`, `LeftOf`, `RightOf`, `InFrontOf`,
+`Behind`, `NextTo`. A domain written before they existed does not map their
+simulator functions; they then get a stand-in that only fails when it is called,
+which symbolic sampling never does.
 """
 from typing import Any, Callable, ClassVar, Union
 
-from rddl import Predicate, Variable
+from rddl import Operand, Predicate, Variable
 from rddl.core import Entity
 from rddl.entities import (AbstractRotation, GraspableObject, Gripper, Location, LocationType,
                            ObjectEntity)
@@ -162,3 +170,67 @@ class OnTop(SpatialPredicate):
     def __call__(self):
         """Return ``on_top(object_A, object_B)`` (entities passed through)."""
         return OnTop._0_ON_TOP_CHECK(self.object_A, self.object_B)
+
+
+# ---------- the other predicates of the simulator ----------
+
+def _simulator_predicate(name: str, key: str, variables: dict, doc: str, base: type = Predicate) -> type:
+    """Create a predicate class that asks the simulator function mapped to `key`.
+
+    The function gets the entities bound to `variables`, in their order. A domain that does
+    not map `key` gets a stand-in that raises when it is called.
+    """
+    def missing(*args, **kwargs):
+        raise NotImplementedError(f"the domain maps no simulator function '{key}' (needed by the predicate {name})")
+
+    if key not in getattr(Operand, "_Operand__MAPPING", {}):
+        Operand.set_mapping({key: missing})
+    hook = f"_0_{key.upper()}_CHECK"
+
+    def call(self):
+        return getattr(type(self), hook)(*(getattr(self, argument) for argument in variables))
+
+    call.__doc__ = f"Return ``{key}({', '.join(variables)})`` (entities passed through)."
+    return type(name, (base,), {"__doc__": doc, "__module__": __name__, "__qualname__": name,
+                                "_VARIABLES": dict(variables), hook: key, "__call__": call})
+
+
+_OF_GRIPPER = {"gripper": Gripper}
+_OF_GRIPPER_AND_OBJECT = {"gripper": Gripper, "object": ObjectEntity}
+_OF_OBJECT = {"object": ObjectEntity}
+_OF_TWO_OBJECTS = {"object_A": ObjectEntity, "object_B": ObjectEntity}
+
+GripperClosed = _simulator_predicate(
+    "GripperClosed", "gripper_closed", _OF_GRIPPER,
+    "True when the gripper is closed. Not the negation of `GripperOpen`: a gripper can be neither.")
+GripperAway = _simulator_predicate(
+    "GripperAway", "gripper_away", _OF_GRIPPER_AND_OBJECT,
+    "True when the gripper has left the object by a clear gap (stronger than NOT `GripperAt`).", SpatialPredicate)
+Upright = _simulator_predicate(
+    "Upright", "upright", _OF_OBJECT, "True when the object has not been tipped over.")
+Empty = _simulator_predicate(
+    "Empty", "empty", _OF_OBJECT, "True when no other object is inside the object.")
+Lifted = _simulator_predicate(
+    "Lifted", "lifted", _OF_OBJECT, "True when the object is raised above the height it started at.")
+AtRest = _simulator_predicate(
+    "AtRest", "at_rest", _OF_OBJECT, "True when the object lies still and is not carried by a gripper.")
+Touching = _simulator_predicate(
+    "Touching", "touching", _OF_TWO_OBJECTS, "True when the two objects touch.", SpatialPredicate)
+Inside = _simulator_predicate(
+    "Inside", "inside", _OF_TWO_OBJECTS, "True when `object_A` is inside `object_B`.", SpatialPredicate)
+Far = _simulator_predicate(
+    "Far", "far", _OF_TWO_OBJECTS, "True when the two objects are far apart.", SpatialPredicate)
+Above = _simulator_predicate(
+    "Above", "above", _OF_TWO_OBJECTS, "True when `object_A` is above `object_B`.", SpatialPredicate)
+Below = _simulator_predicate(
+    "Below", "below", _OF_TWO_OBJECTS, "True when `object_A` is below `object_B`.", SpatialPredicate)
+LeftOf = _simulator_predicate(
+    "LeftOf", "left_of", _OF_TWO_OBJECTS, "True when `object_A` is to the left of `object_B`.", SpatialPredicate)
+RightOf = _simulator_predicate(
+    "RightOf", "right_of", _OF_TWO_OBJECTS, "True when `object_A` is to the right of `object_B`.", SpatialPredicate)
+InFrontOf = _simulator_predicate(
+    "InFrontOf", "in_front_of", _OF_TWO_OBJECTS, "True when `object_A` is in front of `object_B`.", SpatialPredicate)
+Behind = _simulator_predicate(
+    "Behind", "behind", _OF_TWO_OBJECTS, "True when `object_A` is behind `object_B`.", SpatialPredicate)
+NextTo = _simulator_predicate(
+    "NextTo", "next_to", _OF_TWO_OBJECTS, "True when the two objects are close at a similar height.", SpatialPredicate)

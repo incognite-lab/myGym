@@ -125,6 +125,7 @@ class CompositionEnv(ProtoActionEnv):
         self._pose_stage = torch.tensor([kind == "pose" for kind in kinds], dtype=torch.bool, device=device)
         self._any_pose = bool(self._pose_stage.any())
         self.max_episode_length = int(self.options["steps_per_protoaction"]) * len(chain)
+        self.predicates = None          # lists given with set_predicates() belong to the chain they were given for
         self.reward = ChainReward(self.stage_names, self.num_envs, device, protorewards=self._protorewards, goal_test=self.goal_test)
         self.handcrafted = None
         if self.reward_mode == "handcrafted":
@@ -259,7 +260,7 @@ class CompositionEnv(ProtoActionEnv):
         self._simulate(actions)
         stage = self.reward.owner                       # the part of the chain this step was made in
         seen = self._observation(stage)
-        passed = self._milestone(stage, seen)
+        passed = self._milestone(stage, seen) & self._predicates_allow(stage)     # set_predicates(): further checks
         last = stage >= len(self.chain) - 1
         success, switched = passed & last, passed & ~last
         rewards = self.reward.rewards(seen["points"], seen["metric"], seen["rotation"])
